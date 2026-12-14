@@ -124,15 +124,6 @@ const router = createRouter({
           },
         },
         {
-          path: 'reports',
-          name: 'reports',
-          component: () => import('@/views/ReportView.vue'),
-          meta: {
-            roles: ['Admin', 'HR'] as AppRole[],
-            title: 'Báo cáo & Thống kê',
-          },
-        },
-        {
           path: 'roles',
           name: 'roles',
           component: () => import('@/views/RoleView.vue'),

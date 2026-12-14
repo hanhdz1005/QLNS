@@ -9,7 +9,10 @@ import { formatCurrency } from '@/utils/formatters';
 import BaseModal from '@/components/BaseModal.vue';
 import BasePagination from '@/components/BasePagination.vue';
 import ConfirmModal from '@/components/ConfirmModal.vue';
-import { Briefcase, Search, Plus, Edit, Trash2, Lock } from 'lucide-vue-next';
+import ExcelImportActions from '@/components/ExcelImportActions.vue';
+import ExcelImportResultModal from '@/components/ExcelImportResultModal.vue';
+import { useExcelImport } from '@/composables/useExcelImport';
+import { Briefcase, Search, Plus, Edit, Trash2 } from 'lucide-vue-next';
 
 const authStore = useAuthStore();
 const toastStore = useToastStore();
@@ -148,6 +151,13 @@ const handleDelete = async () => {
     deleteLoading.value = false;
   }
 };
+const { importingExcel, showImportResultModal, importResult, handleDownloadTemplate, handleImportExcel } =
+  useExcelImport({
+    downloadTemplate: positionApi.downloadExcelTemplate,
+    importExcel: positionApi.importExcel,
+    templateFilename: 'Mau_nhap_danh_sach_chuc_vu.xlsx',
+    onSuccess: fetchPositions,
+  });
 </script>
 
 <template>
@@ -164,14 +174,20 @@ const handleDelete = async () => {
         </p>
       </div>
 
-      <button
-        v-if="authStore.canManageRolesAndPositions"
-        @click="openAddModal"
-        class="inline-flex items-center gap-2 px-3.5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs sm:text-sm font-semibold shadow-md shadow-indigo-600/20 transition-colors"
-      >
-        <Plus class="w-4 h-4" />
-        {{ t('b_add_position') }}
-      </button>
+      <div v-if="authStore.canManageRolesAndPositions" class="flex flex-wrap items-center gap-2">
+        <ExcelImportActions
+          :importing="importingExcel"
+          @download-template="handleDownloadTemplate"
+          @import-file="handleImportExcel"
+        />
+        <button
+          @click="openAddModal"
+          class="inline-flex items-center gap-2 px-3.5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs sm:text-sm font-semibold shadow-md shadow-indigo-600/20 transition-colors"
+        >
+          <Plus class="w-4 h-4" />
+          {{ t('b_add_position') }}
+        </button>
+      </div>
     </div>
 
     <!-- Search Toolbar -->
@@ -218,16 +234,7 @@ const handleDelete = async () => {
               class="hover:bg-slate-50/60 transition-colors"
             >
               <td class="py-3 px-4 font-semibold text-slate-800 text-xs sm:text-sm">
-                <div class="inline-flex items-center gap-2">
-                  <span>{{ p.positionName }}</span>
-                  <span
-                    v-if="p.isSystemDefault"
-                    class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-rose-50 text-rose-700 border border-rose-200 text-[10px] font-semibold"
-                  >
-                    <Lock class="w-2.5 h-2.5" />
-                    {{ t('l_mandatory_role_locked') }}
-                  </span>
-                </div>
+                {{ p.positionName }}
               </td>
 
               <td class="py-3 px-4 font-bold text-emerald-600 font-mono">
@@ -256,10 +263,6 @@ const handleDelete = async () => {
                     <Trash2 class="w-4 h-4" />
                   </button>
                 </div>
-                <span v-else-if="p.isSystemDefault" class="inline-flex items-center gap-1 text-[11px] text-slate-400">
-                  <Lock class="w-3.5 h-3.5" />
-                  {{ t('s_system_required') }}
-                </span>
               </td>
             </tr>
           </tbody>
@@ -346,6 +349,8 @@ const handleDelete = async () => {
         </button>
       </template>
     </BaseModal>
+
+    <ExcelImportResultModal v-model="showImportResultModal" :result="importResult" />
 
     <!-- Delete Confirm -->
     <ConfirmModal

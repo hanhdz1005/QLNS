@@ -5,6 +5,7 @@ import type {
   ListItems,
   PositionDto,
   AddPositionDto,
+  ExcelImportResultDto,
 } from '@/types';
 
 export const positionApi = {
@@ -37,6 +38,20 @@ export const positionApi = {
 
   delete: async (id: string): Promise<ApiResponse<boolean>> => {
     const res = await apiClient.delete<ApiResponse<boolean>>(`/Position/${id}`);
+    return res.data;
+  },
+
+  downloadExcelTemplate: async (): Promise<Blob> => {
+    const res = await apiClient.get('/Position/excel-template', { responseType: 'blob' });
+    return res.data;
+  },
+
+  importExcel: async (file: File): Promise<ApiResponse<ExcelImportResultDto>> => {
+    const formData = new FormData();
+    formData.append('file', file);
+    const res = await apiClient.post<ApiResponse<ExcelImportResultDto>>('/Position/import-excel', formData, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+    });
     return res.data;
   },
 };

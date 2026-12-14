@@ -1,17 +1,21 @@
 <script setup lang="ts">
 import { useI18n } from '@/locales';
+import ExcelImportActions from '@/components/ExcelImportActions.vue';
 import { FileText, Search, Plus, AlertTriangle } from 'lucide-vue-next';
 
 defineProps<{
   search: string;
   onlyExpiring: boolean;
   isAdmin: boolean;
+  importingExcel?: boolean;
 }>();
 
 const emit = defineEmits<{
   (e: 'update:search', val: string): void;
   (e: 'update:onlyExpiring', val: boolean): void;
   (e: 'openAdd'): void;
+  (e: 'downloadExcelTemplate'): void;
+  (e: 'importExcel', file: File): void;
 }>();
 
 const { t } = useI18n();
@@ -31,9 +35,13 @@ const { t } = useI18n();
         </p>
       </div>
 
-      <div class="flex items-center gap-2.5">
+      <div v-if="isAdmin" class="flex flex-wrap items-center gap-2">
+        <ExcelImportActions
+          :importing="importingExcel"
+          @download-template="emit('downloadExcelTemplate')"
+          @import-file="emit('importExcel', $event)"
+        />
         <button
-          v-if="isAdmin"
           @click="emit('openAdd')"
           class="inline-flex items-center gap-2 px-3.5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs sm:text-sm font-semibold shadow-md shadow-indigo-600/20 transition-colors"
         >

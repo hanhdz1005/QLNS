@@ -9,6 +9,9 @@ import type { DepartmentDto, AddDepartmentDto, EmployeeDto } from '@/types';
 import { formatDate } from '@/utils/formatters';
 import BasePagination from '@/components/BasePagination.vue';
 import ConfirmModal from '@/components/ConfirmModal.vue';
+import ExcelImportActions from '@/components/ExcelImportActions.vue';
+import ExcelImportResultModal from '@/components/ExcelImportResultModal.vue';
+import { useExcelImport } from '@/composables/useExcelImport';
 import DepartmentFormModal from './department/components/DepartmentFormModal.vue';
 import { Building2, Search, Plus, Edit, Trash2, UserCheck } from 'lucide-vue-next';
 
@@ -169,6 +172,13 @@ const handleDelete = async () => {
     deleteLoading.value = false;
   }
 };
+const { importingExcel, showImportResultModal, importResult, handleDownloadTemplate, handleImportExcel } =
+  useExcelImport({
+    downloadTemplate: departmentApi.downloadExcelTemplate,
+    importExcel: departmentApi.importExcel,
+    templateFilename: 'Mau_nhap_danh_sach_phong_ban.xlsx',
+    onSuccess: fetchDepartments,
+  });
 </script>
 
 <template>
@@ -185,14 +195,20 @@ const handleDelete = async () => {
         </p>
       </div>
 
-      <button
-        v-if="authStore.canManageRolesAndPositions"
-        @click="openAddModal"
-        class="inline-flex items-center gap-2 px-3.5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs sm:text-sm font-semibold shadow-md shadow-indigo-600/20 transition-colors"
-      >
-        <Plus class="w-4 h-4" />
-        {{ t('b_add_department') }}
-      </button>
+      <div v-if="authStore.canManageRolesAndPositions" class="flex flex-wrap items-center gap-2">
+        <ExcelImportActions
+          :importing="importingExcel"
+          @download-template="handleDownloadTemplate"
+          @import-file="handleImportExcel"
+        />
+        <button
+          @click="openAddModal"
+          class="inline-flex items-center gap-2 px-3.5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs sm:text-sm font-semibold shadow-md shadow-indigo-600/20 transition-colors"
+        >
+          <Plus class="w-4 h-4" />
+          {{ t('b_add_department') }}
+        </button>
+      </div>
     </div>
 
     <!-- Search Toolbar -->
@@ -307,6 +323,8 @@ const handleDelete = async () => {
       :loading="formLoading"
       @submit="handleSubmit"
     />
+
+    <ExcelImportResultModal v-model="showImportResultModal" :result="importResult" />
 
     <!-- Delete Confirm -->
     <ConfirmModal

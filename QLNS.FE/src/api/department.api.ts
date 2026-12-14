@@ -5,6 +5,7 @@ import type {
   ListItems,
   DepartmentDto,
   AddDepartmentDto,
+  ExcelImportResultDto,
 } from '@/types';
 
 export const departmentApi = {
@@ -37,6 +38,20 @@ export const departmentApi = {
 
   delete: async (id: string): Promise<ApiResponse<boolean>> => {
     const res = await apiClient.delete<ApiResponse<boolean>>(`/Department/${id}`);
+    return res.data;
+  },
+
+  downloadExcelTemplate: async (): Promise<Blob> => {
+    const res = await apiClient.get('/Department/excel-template', { responseType: 'blob' });
+    return res.data;
+  },
+
+  importExcel: async (file: File): Promise<ApiResponse<ExcelImportResultDto>> => {
+    const formData = new FormData();
+    formData.append('file', file);
+    const res = await apiClient.post<ApiResponse<ExcelImportResultDto>>('/Department/import-excel', formData, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+    });
     return res.data;
   },
 };

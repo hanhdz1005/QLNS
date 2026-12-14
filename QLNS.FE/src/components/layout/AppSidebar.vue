@@ -14,7 +14,6 @@ import {
   CalendarOff,
   DollarSign,
   Award,
-  BarChart3,
   ShieldAlert,
   Sliders,
   X,
@@ -106,12 +105,6 @@ const navigation = computed(() => {
       name: t('n_bonus_penalty'),
       path: '/bonus-penalty',
       icon: Award,
-      roles: ['Admin', 'HR'],
-    },
-    {
-      name: t('n_reports'),
-      path: '/reports',
-      icon: BarChart3,
       roles: ['Admin', 'HR'],
     },
   ];

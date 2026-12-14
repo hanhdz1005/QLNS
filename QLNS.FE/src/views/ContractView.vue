@@ -13,6 +13,8 @@ import ContractTable from './contract/components/ContractTable.vue';
 import ContractFormModal from './contract/components/ContractFormModal.vue';
 import BasePagination from '@/components/BasePagination.vue';
 import ConfirmModal from '@/components/ConfirmModal.vue';
+import ExcelImportResultModal from '@/components/ExcelImportResultModal.vue';
+import { useExcelImport } from '@/composables/useExcelImport';
 
 const authStore = useAuthStore();
 const toastStore = useToastStore();
@@ -189,6 +191,13 @@ const handleDelete = async () => {
     deleteLoading.value = false;
   }
 };
+const { importingExcel, showImportResultModal, importResult, handleDownloadTemplate, handleImportExcel } =
+  useExcelImport({
+    downloadTemplate: contractApi.downloadExcelTemplate,
+    importExcel: contractApi.importExcel,
+    templateFilename: 'Mau_nhap_danh_sach_hop_dong.xlsx',
+    onSuccess: fetchContracts,
+  });
 </script>
 
 <template>
@@ -198,7 +207,10 @@ const handleDelete = async () => {
       v-model:search="search"
       v-model:only-expiring="onlyExpiring"
       :is-admin="authStore.canManageHR"
+      :importing-excel="importingExcel"
       @open-add="openAddModal"
+      @download-excel-template="handleDownloadTemplate"
+      @import-excel="handleImportExcel"
     />
 
     <!-- Main Table Container -->
@@ -229,6 +241,8 @@ const handleDelete = async () => {
       :loading="formLoading"
       @submit="handleSubmit"
     />
+
+    <ExcelImportResultModal v-model="showImportResultModal" :result="importResult" />
 
     <ConfirmModal
       v-model="showDeleteModal"

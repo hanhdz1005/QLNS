@@ -22,7 +22,7 @@ namespace QLNS.API.Controllers
             _service = service;
         }
 
-        [Authorize(Roles = QLNS.Core.Common.RoleConstants.AdminOrAccountant)]
+        [Authorize(Roles = QLNS.Core.Common.RoleConstants.AdminOrHR)]
         [HttpGet]
         public async Task<ActionResult> GetAll([FromQuery] int month, [FromQuery] int year)
         {
@@ -34,7 +34,7 @@ namespace QLNS.API.Controllers
             return Ok(Result<ListItems<PayrollDto>>.Success(data));
         }
 
-        [Authorize(Roles = QLNS.Core.Common.RoleConstants.AdminOrAccountant)]
+        [Authorize(Roles = QLNS.Core.Common.RoleConstants.AdminOrHR)]
         [HttpGet("generate")]
         public async Task<ActionResult> GeneratePayroll(
             [FromQuery] Guid employeeId,
@@ -53,7 +53,7 @@ namespace QLNS.API.Controllers
             }
         }
 
-        [Authorize(Roles = QLNS.Core.Common.RoleConstants.AdminOrAccountant)]
+        [Authorize(Roles = QLNS.Core.Common.RoleConstants.AdminOrHR)]
         [HttpPost("generate-bulk")]
         public async Task<ActionResult> GenerateBulkPayroll([FromBody] PayrollGenerateDto dto)
         {

@@ -15,11 +15,31 @@ namespace QLNS.Core.Services
     {
         private readonly IUnitOfWork _uow;
         private readonly IMapper _mapper;
+        private readonly ICompanySettingService _settingService;
 
-        public AttendanceService(IUnitOfWork uow, IMapper mapper)
+        public AttendanceService(IUnitOfWork uow, IMapper mapper, ICompanySettingService settingService)
         {
             _uow = uow;
             _mapper = mapper;
+            _settingService = settingService;
+        }
+
+        private async Task<(TimeSpan Start, TimeSpan End, int BreakMinutes, string ShiftName)> ResolveEmployeeShiftAsync(Employee employee)
+        {
+            WorkShift? shift = null;
+            if (employee.WorkShiftId.HasValue)
+            {
+                shift = await _uow.WorkShiftRepository.GetAsync(employee.WorkShiftId.Value);
+            }
+            shift ??= await _uow.WorkShiftRepository.Query()
+                .OrderByDescending(s => s.IsDefault)
+                .FirstOrDefaultAsync();
+
+            if (shift != null)
+            {
+                return (shift.StartTime, shift.EndTime, shift.BreakMinutes, shift.Name);
+            }
+            return (new TimeSpan(8, 30, 0), new TimeSpan(17, 30, 0), 60, "08:30 - 17:30");
         }
 
         private async Task<decimal> GetApprovedOtHoursAsync(Guid employeeId, DateOnly date)
@@ -123,7 +143,7 @@ namespace QLNS.Core.Services
             return true;
         }
 
-        // B1: Đăng ký đặc điểm nhận diện khuôn mặt lần đầu
+        // B1: Đăng ký đặc điểm nhận diện khuôn mặt lần đầu (kèm xác thực người thật chống ảnh điện thoại)
         public async Task<(bool Success, string Message, string? ErrorCode, string? ImageUrl)> RegisterFaceAsync(
             string userIdentifier,
             FaceRegisterDto dto)
@@ -131,6 +151,17 @@ namespace QLNS.Core.Services
             if (!FaceRecognitionHelper.IsValidDescriptor(dto.FaceDescriptor))
             {
                 return (false, "Không trích xuất được đặc điểm khuôn mặt hợp lệ. Vui lòng giữ khuôn mặt rõ nét.", "FACE_NOT_DETECTED", null);
+            }
+
+            var (isLive, livenessErrorCode, livenessMessage) = FaceRecognitionHelper.VerifyLiveness(
+                dto.Liveness,
+                dto.FaceDescriptor,
+                dto.CapturedImageBase64,
+                $"reg:{userIdentifier}");
+
+            if (!isLive)
+            {
+                return (false, livenessMessage, livenessErrorCode ?? "FACE_SPOOF_PHONE_SCREEN", null);
             }
 
             var serializedDescriptor = FaceRecognitionHelper.SerializeDescriptor(dto.FaceDescriptor);
@@ -166,19 +197,26 @@ namespace QLNS.Core.Services
                 };
             }
 
-            var employee = await _uow.EmployeeRepository.GetByIdentifierAsync(userIdentifier);
-            if (employee == null)
+            var (isLive, livenessErrorCode, livenessMessage) = FaceRecognitionHelper.VerifyLiveness(
+                dto.Liveness,
+                dto.CapturedFaceDescriptor,
+                dto.CapturedImageBase64,
+                userIdentifier);
+
+            if (!isLive)
             {
                 return new FaceCheckInResultDto
                 {
                     Success = false,
                     ActionType = "Unknown",
-                    ErrorCode = "EMPLOYEE_NOT_FOUND",
-                    Message = "Không tìm thấy hồ sơ nhân viên tương ứng với tài khoản đăng nhập."
+                    ErrorCode = livenessErrorCode ?? "FACE_SPOOF_PHONE_SCREEN",
+                    Message = livenessMessage
                 };
             }
 
-            var storedEmbeddingJson = !string.IsNullOrWhiteSpace(employee.FaceEmbedding)
+            var employee = await _uow.EmployeeRepository.GetByIdentifierAsync(userIdentifier);
+
+            var storedEmbeddingJson = !string.IsNullOrWhiteSpace(employee?.FaceEmbedding)
                 ? employee.FaceEmbedding
                 : fallbackUserEmbedding;
 
@@ -210,6 +248,18 @@ namespace QLNS.Core.Services
                 };
             }
 
+            if (employee == null)
+            {
+                return new FaceCheckInResultDto
+                {
+                    Success = false,
+                    ActionType = "Unknown",
+                    ErrorCode = "EMPLOYEE_NOT_FOUND",
+                    SimilarityScore = similarityPercent,
+                    Message = $"Khuôn mặt đã khớp ({similarityPercent}%), nhưng tài khoản '{userIdentifier}' chưa có hồ sơ nhân viên trong danh sách Nhân viên để lưu chấm công."
+                };
+            }
+
             var snapshotUrl = await FaceRecognitionHelper.SaveBase64ImageAsync(
                 dto.CapturedImageBase64,
                 "attendances",
@@ -228,13 +278,16 @@ namespace QLNS.Core.Services
             nowTime = new TimeSpan(nowTime.Hours, nowTime.Minutes, nowTime.Seconds);
 
             var approvedOtHours = await GetApprovedOtHoursAsync(employee.Id, today);
+            var setting = await _settingService.GetRawSettingsAsync();
+            var (shiftStart, shiftEnd, breakMinutes, shiftName) = await ResolveEmployeeShiftAsync(employee);
+            var lateDeadline = shiftStart.Add(TimeSpan.FromMinutes(Math.Max(0, setting.LateGraceMinutes)));
 
             var existingAttendance = await _uow.AttendanceRepository.Query()
                 .FirstOrDefaultAsync(a => a.EmployeeId == employee.Id && a.Date == today);
 
             if (existingAttendance == null)
             {
-                var isLate = nowTime > new TimeSpan(8, 30, 0);
+                var isLate = nowTime > lateDeadline;
                 var attendance = new Attendance
                 {
                     Id = Guid.NewGuid(),
@@ -259,8 +312,8 @@ namespace QLNS.Core.Services
                     Success = true,
                     ActionType = "CheckIn",
                     Message = isLate
-                        ? $"Chấm công lần đầu (VÀO) lúc {nowTime:hh\\:mm\\:ss} (Muộn sau 08:30 - Khớp {similarityPercent}%)."
-                        : $"Chấm công lần đầu (VÀO) lúc {nowTime:hh\\:mm\\:ss} (Đúng giờ - Khớp {similarityPercent}%).",
+                        ? $"Chấm công lần đầu (VÀO) lúc {nowTime:hh\\:mm\\:ss} (Muộn sau {lateDeadline:hh\\:mm} - Ca {shiftName} - Khớp {similarityPercent}%)."
+                        : $"Chấm công lần đầu (VÀO) lúc {nowTime:hh\\:mm\\:ss} (Đúng giờ ca {shiftName} - Ân hạn {setting.LateGraceMinutes}p - Khớp {similarityPercent}%).",
                     EmployeeName = employee.FullName,
                     Date = today,
                     Time = nowTime,
@@ -287,7 +340,11 @@ namespace QLNS.Core.Services
                 var (regHours, otHours, totalHours) = PayrollCalculator.CalculateDailyWorkingHours(
                     existingAttendance.CheckIn,
                     existingAttendance.CheckOut,
-                    approvedOtHours);
+                    approvedOtHours,
+                    shiftStart,
+                    shiftEnd,
+                    setting.LateGraceMinutes,
+                    breakMinutes);
 
                 existingAttendance.RegularHours = regHours;
                 existingAttendance.OvertimeHours = otHours;

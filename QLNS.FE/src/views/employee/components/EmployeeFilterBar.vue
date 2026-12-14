@@ -1,13 +1,16 @@
 <script setup lang="ts">
+import { ref } from 'vue';
 import type { DepartmentDto } from '@/types';
 import { useI18n } from '@/locales';
-import { Users, Search, Plus, Download } from 'lucide-vue-next';
+import { Users, Search, Plus, Download, FileSpreadsheet, Upload } from 'lucide-vue-next';
 
 defineProps<{
   departments: DepartmentDto[];
   selectedDepartment: string;
   search: string;
   isAdmin: boolean;
+  canImportExcel: boolean;
+  importingExcel?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -15,9 +18,25 @@ const emit = defineEmits<{
   (e: 'update:selectedDepartment', val: string): void;
   (e: 'openAdd'): void;
   (e: 'exportCsv'): void;
+  (e: 'downloadExcelTemplate'): void;
+  (e: 'importExcel', file: File): void;
 }>();
 
 const { t } = useI18n();
+const excelInputRef = ref<HTMLInputElement | null>(null);
+
+const triggerExcelPick = () => {
+  excelInputRef.value?.click();
+};
+
+const onFileChange = (event: Event) => {
+  const input = event.target as HTMLInputElement;
+  const file = input.files?.[0];
+  if (file) {
+    emit('importExcel', file);
+  }
+  input.value = '';
+};
 </script>
 
 <template>
@@ -34,19 +53,47 @@ const { t } = useI18n();
         </p>
       </div>
 
-      <div class="flex items-center gap-2.5">
+      <div class="flex flex-wrap items-center gap-2">
         <button
           @click="emit('exportCsv')"
-          class="inline-flex items-center gap-2 px-3.5 py-2 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 rounded-xl text-xs sm:text-sm font-semibold shadow-2xs transition-colors"
+          class="inline-flex items-center gap-1.5 px-3 py-2 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 rounded-xl text-xs font-semibold shadow-2xs transition-colors"
         >
           <Download class="w-4 h-4 text-slate-500" />
           {{ t('b_export_csv') }}
         </button>
 
+        <template v-if="canImportExcel">
+          <button
+            type="button"
+            @click="emit('downloadExcelTemplate')"
+            class="inline-flex items-center gap-1.5 px-3 py-2 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 rounded-xl text-xs font-semibold shadow-2xs transition-colors"
+          >
+            <FileSpreadsheet class="w-4 h-4" />
+            {{ t('b_download_excel_template') }}
+          </button>
+
+          <button
+            type="button"
+            :disabled="importingExcel"
+            @click="triggerExcelPick"
+            class="inline-flex items-center gap-1.5 px-3 py-2 bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 rounded-xl text-xs font-semibold shadow-2xs transition-colors disabled:opacity-50"
+          >
+            <Upload class="w-4 h-4" />
+            {{ importingExcel ? t('b_saving') : t('b_import_excel') }}
+          </button>
+          <input
+            ref="excelInputRef"
+            type="file"
+            accept=".xlsx"
+            class="hidden"
+            @change="onFileChange"
+          />
+        </template>
+
         <button
           v-if="isAdmin"
           @click="emit('openAdd')"
-          class="inline-flex items-center gap-2 px-3.5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs sm:text-sm font-semibold shadow-md shadow-indigo-600/20 transition-colors"
+          class="inline-flex items-center gap-1.5 px-3.5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-semibold shadow-md shadow-indigo-600/20 transition-colors"
         >
           <Plus class="w-4 h-4" />
           {{ t('b_add_new_employee') }}

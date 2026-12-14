@@ -17,8 +17,6 @@ import {
   BarChart3,
   ShieldAlert,
   Sliders,
-  UserCircle,
-  GitBranchPlus,
   X,
 } from 'lucide-vue-next';
 
@@ -38,9 +36,7 @@ const { t } = useI18n();
 
 const allRoles: AppRole[] = [
   'Admin',
-  'HRManager',
-  'HRStaff',
-  'Accountant',
+  'HR',
   'DepartmentManager',
   'Employee',
 ];
@@ -49,16 +45,14 @@ const roleLabel = computed(() => {
   switch (authStore.normalizedRole) {
     case 'Admin':
       return t('s_role_admin');
-    case 'HRManager':
-      return t('s_role_hr_manager');
-    case 'HRStaff':
-      return t('s_role_hr_staff');
-    case 'Accountant':
-      return t('s_role_accountant');
+    case 'HR':
+      return t('s_role_hr');
     case 'DepartmentManager':
       return t('s_role_department_manager');
-    default:
+    case 'Employee':
       return t('s_role_employee');
+    default:
+      return authStore.roleDisplayName;
   }
 });
 
@@ -71,34 +65,28 @@ const navigation = computed(() => {
   }> = [
     { name: t('n_dashboard'), path: '/', icon: LayoutDashboard, roles: allRoles },
     {
-      name: authStore.canViewAllLifecycles ? t('n_lifecycle') : t('n_my_lifecycle'),
-      path: '/lifecycle',
-      icon: GitBranchPlus,
-      roles: allRoles,
-    },
-    {
       name: t('n_employees'),
       path: '/employees',
       icon: Users,
-      roles: ['Admin', 'HRManager', 'HRStaff', 'Accountant', 'DepartmentManager'],
+      roles: ['Admin', 'HR'],
     },
     {
       name: t('n_departments'),
       path: '/departments',
       icon: Building2,
-      roles: ['Admin', 'HRManager', 'HRStaff', 'Accountant'],
+      roles: ['Admin', 'HR'],
     },
     {
       name: t('n_positions'),
       path: '/positions',
       icon: Briefcase,
-      roles: ['Admin', 'HRManager', 'HRStaff', 'Accountant'],
+      roles: ['Admin', 'HR'],
     },
     {
       name: t('n_contracts'),
       path: '/contracts',
       icon: FileText,
-      roles: ['Admin', 'HRManager', 'HRStaff', 'Accountant'],
+      roles: ['Admin', 'HR'],
     },
     { name: t('n_attendance'), path: '/attendance', icon: CalendarCheck2, roles: allRoles },
     { name: t('n_leaves'), path: '/leaves', icon: CalendarOff, roles: allRoles },
@@ -112,29 +100,28 @@ const navigation = computed(() => {
       name: t('n_salaries'),
       path: '/salaries',
       icon: Sliders,
-      roles: ['Admin', 'HRManager', 'Accountant'],
+      roles: ['Admin', 'HR'],
     },
     {
       name: t('n_bonus_penalty'),
       path: '/bonus-penalty',
       icon: Award,
-      roles: ['Admin', 'HRManager', 'HRStaff', 'Accountant'],
+      roles: ['Admin', 'HR'],
     },
     {
       name: t('n_reports'),
       path: '/reports',
       icon: BarChart3,
-      roles: ['Admin', 'HRManager', 'HRStaff', 'Accountant', 'DepartmentManager'],
+      roles: ['Admin', 'HR'],
     },
-    { name: t('n_profile'), path: '/profile', icon: UserCircle, roles: allRoles },
   ];
 
   return items.filter((item) => authStore.hasAnyRole(item.roles));
 });
 
 const isRouteActive = (itemPath: string) => {
-  if (itemPath === '/lifecycle') {
-    return route.path.startsWith('/lifecycle');
+  if (itemPath === '/employees') {
+    return route.path === '/employees' || route.path.startsWith('/employees/');
   }
   return route.path === itemPath;
 };
@@ -217,8 +204,8 @@ const isRouteActive = (itemPath: string) => {
         </span>
       </router-link>
 
-      <!-- System Roles (Admin only) -->
-      <div v-if="authStore.isAdmin" class="pt-4">
+      <!-- System Roles (Admin & HR) -->
+      <div v-if="authStore.canManageRolesAndPositions" class="pt-4">
         <div v-show="isOpen" class="px-3 pb-2 text-[10px] font-semibold opacity-60 uppercase tracking-wider">
           {{ t('n_system_title') }}
         </div>
@@ -241,12 +228,9 @@ const isRouteActive = (itemPath: string) => {
       </div>
     </div>
 
-    <!-- Quick User Profile in Footer -->
+    <!-- User Summary in Footer (Profile opened via top-right avatar dropdown only) -->
     <div :class="['p-3 border-t', settingsStore.currentTheme.sidebarFooterClass]">
-      <router-link
-        to="/profile"
-        class="flex items-center gap-3 p-2 rounded-xl hover:bg-white/10 transition-colors"
-      >
+      <div class="flex items-center gap-3 p-2 rounded-xl">
         <div class="w-9 h-9 rounded-lg bg-white/15 text-white font-semibold flex items-center justify-center shrink-0 border border-white/20">
           {{ authStore.user?.displayName?.charAt(0) || 'U' }}
         </div>
@@ -258,7 +242,7 @@ const isRouteActive = (itemPath: string) => {
             {{ roleLabel }}
           </span>
         </div>
-      </router-link>
+      </div>
     </div>
   </aside>
 </template>

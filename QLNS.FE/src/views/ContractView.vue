@@ -197,7 +197,7 @@ const handleDelete = async () => {
     <ContractFilterBar
       v-model:search="search"
       v-model:only-expiring="onlyExpiring"
-      :is-admin="authStore.isAdmin"
+      :is-admin="authStore.canManageHR"
       @open-add="openAddModal"
     />
 
@@ -206,7 +206,7 @@ const handleDelete = async () => {
       <ContractTable
         :contracts="contracts"
         :loading="loading"
-        :is-admin="authStore.isAdmin"
+        :is-admin="authStore.canManageHR"
         @edit="openEditModal"
         @delete="confirmDelete"
       />

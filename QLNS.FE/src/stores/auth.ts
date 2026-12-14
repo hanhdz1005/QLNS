@@ -1,24 +1,55 @@
 import { defineStore } from 'pinia';
 import { ref, computed } from 'vue';
 import { authApi } from '@/api/auth.api';
-import type { LoginDto, RegisterDto, GetCurrentUserDto } from '@/types';
+import { useCompanySettingsStore } from '@/stores/companySettings';
+import type { LoginDto, RegisterDto, GetCurrentUserDto, RoleBranch } from '@/types';
 import router from '@/router';
 
 export type AppRole =
   | 'Admin'
-  | 'HRManager'
-  | 'HRStaff'
-  | 'Accountant'
+  | 'HR'
   | 'DepartmentManager'
   | 'Employee';
 
-export function normalizeAppRole(rawRole?: string | null): AppRole {
+export function resolveRoleBranch(rawRole?: string | null, rawBranch?: string | null): RoleBranch {
+  const branchLower = (rawBranch || '').trim().toLowerCase();
+  if (branchLower === 'admin') return 'Admin';
+  if (branchLower === 'hr') return 'HR';
+  if (branchLower === 'departmentmanager') return 'DepartmentManager';
+  if (branchLower === 'employee') return 'Employee';
+
+  const roleLower = (rawRole || '').trim().toLowerCase();
+  if (roleLower === 'admin') return 'Admin';
+  if (roleLower === 'hr' || roleLower === 'hrmanager' || roleLower === 'hrstaff') return 'HR';
+  if (
+    roleLower === 'departmentmanager' ||
+    roleLower === 'department manager'
+  ) {
+    return 'DepartmentManager';
+  }
+  return 'Employee';
+}
+
+export function normalizeAppRole(rawRole?: string | null, rawBranch?: string | null): AppRole {
   const lower = (rawRole || '').trim().toLowerCase();
   if (lower === 'admin') return 'Admin';
-  if (lower === 'hrmanager' || lower === 'hr manager' || lower === 'trưởng phòng nhân sự') return 'HRManager';
-  if (lower === 'hrstaff' || lower === 'hr staff' || lower === 'chuyên viên nhân sự') return 'HRStaff';
-  if (lower === 'accountant' || lower === 'kế toán' || lower === 'ke toan') return 'Accountant';
+  if (
+    lower === 'hr' ||
+    lower === 'hrmanager' ||
+    lower === 'hr manager' ||
+    lower === 'hrstaff' ||
+    lower === 'hr staff' ||
+    lower === 'trưởng phòng nhân sự' ||
+    lower === 'trưởng phòng hr' ||
+    lower === 'chuyên viên nhân sự' ||
+    lower === 'nhân viên hr'
+  ) {
+    return 'HR';
+  }
   if (lower === 'departmentmanager' || lower === 'department manager' || lower === 'trưởng bộ phận') return 'DepartmentManager';
+
+  const branch = resolveRoleBranch(rawRole, rawBranch);
+  if (branch === 'DepartmentManager') return 'DepartmentManager';
   return 'Employee';
 }
 
@@ -37,40 +68,41 @@ export const useAuthStore = defineStore('auth', () => {
   const loading = ref(false);
 
   const isAuthenticated = computed(() => !!token.value);
-  const normalizedRole = computed<AppRole>(() => normalizeAppRole(user.value?.role));
-  const isAdmin = computed(() => normalizedRole.value === 'Admin');
-  const isHRManager = computed(() => normalizedRole.value === 'HRManager');
-  const isHRStaff = computed(() => normalizedRole.value === 'HRStaff');
-  const isAccountant = computed(() => normalizedRole.value === 'Accountant');
-  const isDepartmentManager = computed(() => normalizedRole.value === 'DepartmentManager');
-  const isEmployee = computed(() => normalizedRole.value === 'Employee');
+  const roleBranch = computed<RoleBranch>(() =>
+    resolveRoleBranch(user.value?.role, user.value?.roleBranch)
+  );
+  const normalizedRole = computed<AppRole>(() =>
+    normalizeAppRole(user.value?.role, user.value?.roleBranch)
+  );
+  const roleDisplayName = computed(() => user.value?.roleDisplayName || user.value?.role || 'Employee');
 
-  const canManageHR = computed(() => isAdmin.value || isHRManager.value || isHRStaff.value);
-  const canViewAllLifecycles = computed(
-    () => isAdmin.value || isHRManager.value || isHRStaff.value || isDepartmentManager.value
-  );
-  const canApproveRequests = computed(
-    () => isAdmin.value || isHRManager.value || isDepartmentManager.value
-  );
-  const canManagePayroll = computed(
-    () => isAdmin.value || isHRManager.value || isAccountant.value
-  );
-  const canViewAttendanceRecords = computed(
-    () =>
-      isAdmin.value ||
-      isHRManager.value ||
-      isHRStaff.value ||
-      isAccountant.value ||
-      isDepartmentManager.value
-  );
+  const isAdmin = computed(() => normalizedRole.value === 'Admin');
+  const isHR = computed(() => normalizedRole.value === 'HR');
+  const isDepartmentManagerBranch = computed(() => roleBranch.value === 'DepartmentManager');
+  const isEmployeeBranch = computed(() => roleBranch.value === 'Employee');
+
+  // Phân quyền hệ thống (Admin, HR duy nhất, Trưởng phòng ban, Nhân viên)
+  const canManageRolesAndPositions = computed(() => isAdmin.value || isHR.value);
+  const canManageHR = computed(() => isAdmin.value || isHR.value);
+  const canApproveRequests = computed(() => isAdmin.value || isHR.value || isDepartmentManagerBranch.value);
+  const canManagePayroll = computed(() => isAdmin.value || isHR.value);
+  const canViewAttendanceRecords = computed(() => isAdmin.value || isHR.value);
 
   const hasAnyRole = (roles?: AppRole[]) => {
     if (!roles || roles.length === 0) return true;
-    return roles.includes(normalizedRole.value);
+    return roles.includes(normalizedRole.value) || roles.includes(roleBranch.value as AppRole);
   };
 
+  const needsPasswordChange = computed(
+    () => isAuthenticated.value && !!user.value && user.value.mustChangePassword === true
+  );
+
   const needsFaceRegistration = computed(
-    () => isAuthenticated.value && !!user.value && user.value.hasRegisteredFace === false
+    () =>
+      isAuthenticated.value &&
+      !!user.value &&
+      user.value.mustChangePassword !== true &&
+      user.value.hasRegisteredFace === false
   );
 
   const setAuthData = (accessToken: string, refreshToken?: string) => {
@@ -82,12 +114,24 @@ export const useAuthStore = defineStore('auth', () => {
   };
 
   const setUser = (userData: GetCurrentUserDto) => {
-    const normalized: GetCurrentUserDto = {
+    const branch = resolveRoleBranch(userData.role, userData.roleBranch);
+    const saved: GetCurrentUserDto = {
       ...userData,
-      role: normalizeAppRole(userData.role),
+      role: userData.role || 'Employee',
+      roleBranch: branch,
+      roleDisplayName: userData.roleDisplayName || userData.role || 'Employee',
     };
-    user.value = normalized;
-    localStorage.setItem('user_info', JSON.stringify(normalized));
+    user.value = saved;
+    localStorage.setItem('user_info', JSON.stringify(saved));
+  };
+
+  const markPasswordChanged = () => {
+    if (user.value) {
+      setUser({
+        ...user.value,
+        mustChangePassword: false,
+      });
+    }
   };
 
   const markFaceRegistered = (faceImageUrl?: string | null) => {
@@ -135,6 +179,8 @@ export const useAuthStore = defineStore('auth', () => {
       const res = await authApi.getCurrentUser();
       if (res.isSuccess && res.data) {
         setUser(res.data);
+        const settingsStore = useCompanySettingsStore();
+        void settingsStore.fetchSettings();
       }
     } catch (error) {
       console.warn('Failed to fetch current user profile:', error);
@@ -161,23 +207,25 @@ export const useAuthStore = defineStore('auth', () => {
     user,
     loading,
     isAuthenticated,
+    roleBranch,
     normalizedRole,
+    roleDisplayName,
     isAdmin,
-    isHRManager,
-    isHRStaff,
-    isAccountant,
-    isDepartmentManager,
-    isEmployee,
+    isHR,
+    isDepartmentManagerBranch,
+    isEmployeeBranch,
+    canManageRolesAndPositions,
     canManageHR,
-    canViewAllLifecycles,
     canApproveRequests,
     canManagePayroll,
     canViewAttendanceRecords,
     hasAnyRole,
+    needsPasswordChange,
     needsFaceRegistration,
     login,
     register,
     fetchCurrentUser,
+    markPasswordChanged,
     markFaceRegistered,
     logout,
     initAuth,

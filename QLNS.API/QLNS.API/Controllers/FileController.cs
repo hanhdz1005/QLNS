@@ -107,7 +107,7 @@ namespace QLNS.API.Controllers
             return File(fileBytes, contentType, fileName);
         }
 
-        [Authorize(Roles = RoleConstants.Admin)]
+        [Authorize(Roles = RoleConstants.AdminOrHR)]
         [HttpDelete("{fileName}")]
         public ActionResult Delete(string fileName)
         {

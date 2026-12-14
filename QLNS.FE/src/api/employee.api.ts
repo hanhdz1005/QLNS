@@ -5,6 +5,7 @@ import type {
   ListItems,
   EmployeeDto,
   AddEmployeeDto,
+  ExcelImportResultDto,
 } from '@/types';
 
 export const employeeApi = {
@@ -42,6 +43,22 @@ export const employeeApi = {
 
   delete: async (id: string): Promise<ApiResponse<boolean>> => {
     const res = await apiClient.delete<ApiResponse<boolean>>(`/Employee/${id}`);
+    return res.data;
+  },
+
+  downloadExcelTemplate: async (): Promise<Blob> => {
+    const res = await apiClient.get('/Employee/excel-template', { responseType: 'blob' });
+    return res.data;
+  },
+
+  importExcel: async (file: File): Promise<ApiResponse<ExcelImportResultDto>> => {
+    const formData = new FormData();
+    formData.append('file', file);
+    const res = await apiClient.post<ApiResponse<ExcelImportResultDto>>(
+      '/Employee/import-excel',
+      formData,
+      { headers: { 'Content-Type': 'multipart/form-data' } }
+    );
     return res.data;
   },
 };

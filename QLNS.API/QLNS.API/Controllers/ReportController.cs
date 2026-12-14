@@ -37,7 +37,7 @@ namespace QLNS.API.Controllers
             return Ok(Result<ListItems<EmployeeStatsDto>>.Success(data));
         }
 
-        [Authorize(Roles = RoleConstants.AdminOrAccountant)]
+        [Authorize(Roles = RoleConstants.AdminOrHR)]
         [HttpGet("leave-report")]
         public async Task<ActionResult> GetLeaveReport(
             [FromQuery] DateOnly fromDate,
@@ -47,7 +47,7 @@ namespace QLNS.API.Controllers
             return Ok(Result<LeaveReportDto>.Success(data));
         }
 
-        [Authorize(Roles = RoleConstants.AdminOrAccountant)]
+        [Authorize(Roles = RoleConstants.AdminOrHR)]
         [HttpGet("salary-report")]
         public async Task<ActionResult> GetSalaryReport(
             [FromQuery] int month,

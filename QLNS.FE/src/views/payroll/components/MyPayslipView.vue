@@ -63,10 +63,15 @@ const { t } = useI18n();
       <!-- Header -->
       <div class="flex items-center justify-between border-b border-slate-100 pb-3">
         <div>
-          <span class="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">
-            {{ t('l_payslip_staff_title') }}
-          </span>
-          <h2 class="text-base font-bold text-slate-800">{{ myPayslip.employeeName }}</h2>
+          <div class="flex items-center gap-1.5">
+            <span class="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
+              {{ t('l_payslip_staff_title') }}
+            </span>
+            <span class="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-[10px] font-bold">
+              {{ t('l_estimated_payroll_badge') }}
+            </span>
+          </div>
+          <h2 class="text-base font-bold text-slate-800 mt-0.5">{{ myPayslip.employeeName }}</h2>
           <span class="text-slate-500 text-[11px]">{{ myPayslip.departmentName }}</span>
         </div>
         <div class="text-right">

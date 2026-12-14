@@ -36,8 +36,8 @@ namespace QLNS.Core.Interfaces.IService
 
     public interface ILeaveApprovalService
     {
-        Task<LeaveRequestDto> ApproveAsync(Guid id, string approvedBy);
-        Task<LeaveRequestDto> RejectAsync(Guid id, string rejectedBy);
-        Task<PagedResult<LeaveRequestDto>> GetPendingApprovalsAsync(int pageIndex, int pageSize);
+        Task<LeaveRequestDto> ApproveAsync(Guid id, string approvedBy, string? approverIdentifier = null, bool isAdmin = false, bool isHR = false);
+        Task<LeaveRequestDto> RejectAsync(Guid id, string rejectedBy, string? approverIdentifier = null, bool isAdmin = false, bool isHR = false);
+        Task<PagedResult<LeaveRequestDto>> GetPendingApprovalsAsync(int pageIndex, int pageSize, string? approverIdentifier = null, bool isAdmin = false, bool isHR = false);
     }
 }

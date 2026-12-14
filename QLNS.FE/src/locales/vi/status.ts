@@ -37,32 +37,28 @@ export const status = {
   s_cancelled: 'Đã hủy',
 
   // Leave Types
-  s_annual_leave: 'Nghỉ phép năm',
+  s_annual_leave: 'Nghỉ phép có lương',
   s_sick_leave: 'Nghỉ ốm đau',
   s_special_leave: 'Nghỉ việc riêng',
   s_maternity_leave: 'Nghỉ thai sản',
-  s_unpaid_leave: 'Nghỉ không lương',
+  s_unpaid_leave: 'Nghỉ phép không lương',
   s_bonus: 'Khen thưởng',
   s_penalty: 'Kỷ luật / Phạt',
   s_unknown: 'Không rõ',
 
-  // 6-Tier Enterprise Roles
+  // 3-Branch Role System
+  s_branch_admin: 'Admin',
+  s_branch_hr: 'HR',
+  s_branch_department_manager: 'Trưởng phòng ban',
+  s_branch_employee: 'Nhân viên',
+  s_system_required: 'Bắt buộc (Hệ thống)',
+  s_custom_role: 'Tùy chỉnh',
   s_role_admin: 'Quản trị viên (Admin)',
-  s_role_hr_manager: 'Trưởng phòng Nhân sự (HR Manager)',
-  s_role_hr_staff: 'Chuyên viên Nhân sự (HR Staff)',
-  s_role_accountant: 'Kế toán tiền lương (Accountant)',
-  s_role_department_manager: 'Trưởng bộ phận (Dept Manager)',
-  s_role_employee: 'Nhân viên (Employee)',
+  s_role_hr: 'HR',
+  s_role_department_manager: 'Trưởng phòng ban',
+  s_role_employee: 'Nhân viên',
 
-  l_hr_manager_access_badge: 'Quản trị Nhân sự & Duyệt đơn',
-  l_hr_staff_access_badge: 'Nghiệp vụ Hồ sơ & Hợp đồng',
-  l_accountant_access_badge: 'Lương & Tài chính',
-  l_dept_manager_access_badge: 'Duyệt OT/Phép & Quản lý bộ phận',
+  l_hr_access_badge: 'Quản trị Nhân sự, Phòng ban, Duyệt đơn & Tùy biến vai trò/chức vụ',
+  l_dept_manager_access_badge: 'Duyệt OT/Phép & Quản lý phòng ban',
   l_employee_access_badge: 'Nhân viên (Self-Service)',
-
-  // Lifecycle Stages
-  s_stage_internship: 'Thực tập sinh',
-  s_stage_probation: 'Thử việc',
-  s_stage_official: 'Làm chính thức',
-  s_stage_resigned: 'Đã thôi việc',
 };

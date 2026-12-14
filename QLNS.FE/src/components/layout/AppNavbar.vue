@@ -48,13 +48,22 @@ const totalAlertsCount = computed(() => {
 });
 
 const roleLabel = computed(() => {
-  if (authStore.isAdmin) return t('s_role_admin');
-  if (authStore.isAccountant) return t('s_role_accountant');
-  return t('s_role_employee');
+  switch (authStore.normalizedRole) {
+    case 'Admin':
+      return t('s_role_admin');
+    case 'HR':
+      return t('s_role_hr');
+    case 'DepartmentManager':
+      return t('s_role_department_manager');
+    case 'Employee':
+      return t('s_role_employee');
+    default:
+      return authStore.roleDisplayName;
+  }
 });
 
 const fetchAlerts = async () => {
-  if (authStore.isAdmin || authStore.isAccountant) {
+  if (authStore.canManageHR) {
     try {
       const res = await reportApi.getHrAlerts();
       if (res.isSuccess && res.data) {
@@ -125,8 +134,8 @@ const handleLogout = () => {
         {{ t('b_open_face_scanner') }}
       </router-link>
 
-      <!-- HR Alerts Dropdown (Admin/Accountant) -->
-      <div v-if="authStore.isAdmin || authStore.isAccountant" class="relative">
+      <!-- HR Alerts Dropdown (Admin / HR) -->
+      <div v-if="authStore.canManageHR" class="relative">
         <button
           @click="isAlertsOpen = !isAlertsOpen; isUserMenuOpen = false"
           class="relative p-2 rounded-xl text-slate-500 hover:bg-slate-100 transition-colors"

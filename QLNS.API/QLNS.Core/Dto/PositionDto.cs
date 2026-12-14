@@ -13,6 +13,7 @@ namespace QLNS.Core.Dto
         public string PositionName { get; set; }
         public decimal BaseSalary { get; set; }
         public string Description { get; set; }
+        public bool IsSystemDefault { get; set; }
     }
     public class AddPositionDto
     {

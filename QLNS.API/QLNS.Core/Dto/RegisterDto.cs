@@ -24,9 +24,13 @@ namespace QLNS.Core.Dto
     public class GetCurrentUserDto
     {
         public Guid Id { get; set; }
-        public string DisplayName { get; set; }
-        public string Role { get; set; }
+        public string Email { get; set; } = string.Empty;
+        public string DisplayName { get; set; } = string.Empty;
+        public string Role { get; set; } = string.Empty;
+        public string RoleBranch { get; set; } = "Employee";
+        public string RoleDisplayName { get; set; } = string.Empty;
         public bool HasRegisteredFace { get; set; }
+        public bool MustChangePassword { get; set; }
         public string? FaceImageUrl { get; set; }
     }
 }

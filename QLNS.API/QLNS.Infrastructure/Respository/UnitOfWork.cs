@@ -15,6 +15,8 @@ namespace QLNS.Infrastructure.Respository
         public IContractRepository ContractRepository { get; }
         public ILeaveBalanceRepository LeaveBalanceRepository { get; }
         public IOvertimeRequestRepository OvertimeRequestRepository { get; }
+        public IGenericRepository<QLNSCore.Entities.CompanySetting> CompanySettingRepository { get; }
+        public IGenericRepository<QLNSCore.Entities.WorkShift> WorkShiftRepository { get; }
 
         public UnitOfWork(AppDbContext context)
         {
@@ -29,6 +31,8 @@ namespace QLNS.Infrastructure.Respository
             ContractRepository = new ContractRepository(context);
             LeaveBalanceRepository = new LeaveBalanceRepository(context);
             OvertimeRequestRepository = new OvertimeRequestRepository(context);
+            CompanySettingRepository = new GenericRepository<QLNSCore.Entities.CompanySetting>(context);
+            WorkShiftRepository = new GenericRepository<QLNSCore.Entities.WorkShift>(context);
         }
     }
 }

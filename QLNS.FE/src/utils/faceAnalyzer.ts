@@ -1,24 +1,71 @@
+import * as faceapi from '@vladmandic/face-api';
+import { analyzeAntiSpoofing, type SpoofFrameMetrics } from './faceSpoofDetector';
+
 export interface FaceExtractionResult {
   valid: boolean;
-  errorCode?: 'FACE_NOT_DETECTED';
+  errorCode?: 'FACE_NOT_DETECTED' | 'FACE_MULTIPLE_DETECTED';
   imageBase64: string;
   descriptor: number[];
+  spoofMetrics?: SpoofFrameMetrics;
+}
+
+const MODEL_BASE_URL = '/models';
+let modelLoadPromise: Promise<void> | null = null;
+let modelsReady = false;
+
+/**
+ * Tải 1 lần duy nhất các mô hình neural từ local `/models`:
+ * - TinyFaceDetector (phát hiện khuôn mặt người thật, bỏ qua khung hình trống)
+ * - FaceLandmark68TinyNet (căn chỉnh 68 điểm mốc khuôn mặt)
+ * - FaceRecognitionNet (ResNet-34 trích xuất vector đặc trưng 128 chiều chuẩn xác)
+ */
+export async function ensureFaceModelsLoaded(): Promise<void> {
+  if (modelsReady) return;
+  if (!modelLoadPromise) {
+    modelLoadPromise = (async () => {
+      await Promise.all([
+        faceapi.nets.tinyFaceDetector.loadFromUri(MODEL_BASE_URL),
+        faceapi.nets.faceLandmark68TinyNet.loadFromUri(MODEL_BASE_URL),
+        faceapi.nets.faceRecognitionNet.loadFromUri(MODEL_BASE_URL),
+      ]);
+      modelsReady = true;
+    })().catch((err) => {
+      modelLoadPromise = null;
+      throw err;
+    });
+  }
+  await modelLoadPromise;
+}
+
+export function areFaceModelsReady(): boolean {
+  return modelsReady;
+}
+
+let snapshotCanvas: HTMLCanvasElement | null = null;
+let snapshotCtx: CanvasRenderingContext2D | null = null;
+
+function captureSnapshotBase64(videoEl: HTMLVideoElement): string {
+  const width = videoEl.videoWidth || 640;
+  const height = videoEl.videoHeight || 480;
+  if (!snapshotCanvas) {
+    snapshotCanvas = document.createElement('canvas');
+    snapshotCanvas.width = 480;
+    snapshotCanvas.height = 360;
+    snapshotCtx = snapshotCanvas.getContext('2d');
+  }
+  if (!snapshotCtx) return '';
+  snapshotCtx.drawImage(videoEl, 0, 0, width, height, 0, 0, 480, 360);
+  return snapshotCanvas.toDataURL('image/jpeg', 0.85);
 }
 
 /**
- * Trích xuất ảnh chụp khuôn mặt và vector 128 đặc điểm nhận diện sinh trắc học từ Video Stream
+ * Phát hiện khuôn mặt thật bằng AI (TinyFaceDetector + 68 Landmarks)
+ * và trích xuất vector sinh trắc học 128 chiều (ResNet-34) từ Video Stream.
  */
-export function extractFaceFromVideo(videoEl: HTMLVideoElement): FaceExtractionResult {
-  const width = videoEl.videoWidth || 640;
-  const height = videoEl.videoHeight || 480;
-
-  // 1. Vẽ ảnh chất lượng chuẩn để gửi lưu trữ / đối chiếu
-  const captureCanvas = document.createElement('canvas');
-  captureCanvas.width = 480;
-  captureCanvas.height = 360;
-  const captureCtx = captureCanvas.getContext('2d');
-
-  if (!captureCtx) {
+export async function extractFaceFromVideo(
+  videoEl: HTMLVideoElement
+): Promise<FaceExtractionResult> {
+  if (videoEl.readyState < 2 || videoEl.videoWidth === 0 || videoEl.videoHeight === 0) {
     return {
       valid: false,
       errorCode: 'FACE_NOT_DETECTED',
@@ -27,111 +74,66 @@ export function extractFaceFromVideo(videoEl: HTMLVideoElement): FaceExtractionR
     };
   }
 
-  captureCtx.drawImage(videoEl, 0, 0, width, height, 0, 0, 480, 360);
-  const imageBase64 = captureCanvas.toDataURL('image/jpeg', 0.85);
+  await ensureFaceModelsLoaded();
 
-  // 2. Phân tích vùng trung tâm khuôn mặt trên lưới chuẩn hóa 64x64
-  const gridCanvas = document.createElement('canvas');
-  gridCanvas.width = 64;
-  gridCanvas.height = 64;
-  const gridCtx = gridCanvas.getContext('2d');
+  const detectorOptions = new faceapi.TinyFaceDetectorOptions({
+    inputSize: 320,
+    scoreThreshold: 0.5,
+  });
 
-  if (!gridCtx) {
+  const detections = await faceapi
+    .detectAllFaces(videoEl, detectorOptions)
+    .withFaceLandmarks(true)
+    .withFaceDescriptors();
+
+  if (detections.length === 0) {
     return {
       valid: false,
       errorCode: 'FACE_NOT_DETECTED',
-      imageBase64,
+      imageBase64: '',
       descriptor: [],
     };
   }
 
-  // Crop vùng trung tâm (nơi đặt khung định vị khuôn mặt)
-  const cropW = width * 0.55;
-  const cropH = height * 0.7;
-  const cropX = (width - cropW) / 2;
-  const cropY = (height - cropH) / 2;
-
-  gridCtx.drawImage(videoEl, cropX, cropY, cropW, cropH, 0, 0, 64, 64);
-  const imgData = gridCtx.getImageData(0, 0, 64, 64).data;
-
-  // Kiểm tra độ sáng và độ tương phản để phát hiện trường hợp che camera hoặc khung hình trống
-  let sumLum = 0;
-  let sumLumSq = 0;
-  const totalPixels = 64 * 64;
-  const gray = new Float64Array(totalPixels);
-  const crChannel = new Float64Array(totalPixels);
-
-  for (let i = 0; i < totalPixels; i++) {
-    const r = imgData[i * 4] ?? 0;
-    const g = imgData[i * 4 + 1] ?? 0;
-    const b = imgData[i * 4 + 2] ?? 0;
-
-    const y = (0.299 * r + 0.587 * g + 0.114 * b) / 255.0;
-    const cr = (0.5 * r - 0.4187 * g - 0.0813 * b + 128) / 255.0;
-
-    gray[i] = y;
-    crChannel[i] = cr;
-    sumLum += y;
-    sumLumSq += y * y;
-  }
-
-  const meanLum = sumLum / totalPixels;
-  const varianceLum = sumLumSq / totalPixels - meanLum * meanLum;
-  const stdDevLum = Math.sqrt(Math.max(0, varianceLum));
-
-  // Nếu ảnh quá tối (< 0.04), quá cháy sáng (> 0.97) hoặc không có chi tiết khuôn mặt (stdDev < 0.03)
-  if (meanLum < 0.04 || meanLum > 0.97 || stdDevLum < 0.03) {
+  if (detections.length > 1) {
     return {
       valid: false,
-      errorCode: 'FACE_NOT_DETECTED',
-      imageBase64,
+      errorCode: 'FACE_MULTIPLE_DETECTED',
+      imageBase64: '',
       descriptor: [],
     };
   }
 
-  // 3. Trích xuất 128 đặc điểm nhận diện từ lưới 8x8 vùng giải phẫu khuôn mặt (Mỗi ô trích xuất 2 đặc trưng: Luminance chuẩn hóa & Gradient/Cr)
-  const rawFeatures: number[] = [];
+  const detection = detections[0]!;
+  const box = detection.detection.box;
 
-  for (let by = 0; by < 8; by++) {
-    for (let bx = 0; bx < 8; bx++) {
-      let blockLum = 0;
-      let blockGrad = 0;
-      let count = 0;
-
-      for (let py = by * 8; py < (by + 1) * 8; py++) {
-        for (let px = bx * 8; px < (bx + 1) * 8; px++) {
-          const idx = py * 64 + px;
-          const val = (gray[idx] ?? meanLum) - meanLum;
-          blockLum += val;
-
-          const rightIdx = py * 64 + Math.min(63, px + 1);
-          const downIdx = Math.min(63, py + 1) * 64 + px;
-          const gx = (gray[rightIdx] ?? 0) - (gray[idx] ?? 0);
-          const gy = (gray[downIdx] ?? 0) - (gray[idx] ?? 0);
-          const cr = (crChannel[idx] ?? 0.5) - 0.5;
-
-          blockGrad += Math.sqrt(gx * gx + gy * gy) * 0.6 + cr * 0.4;
-          count++;
-        }
-      }
-
-      rawFeatures.push(blockLum / (count * (stdDevLum + 0.05)));
-      rawFeatures.push(blockGrad / count);
-    }
+  // Đảm bảo khuôn mặt đủ rõ nét trong khung ngắm (không quá nhỏ/quá xa)
+  if (box.width < videoEl.videoWidth * 0.14 || box.height < videoEl.videoHeight * 0.16) {
+    return {
+      valid: false,
+      errorCode: 'FACE_NOT_DETECTED',
+      imageBase64: '',
+      descriptor: [],
+    };
   }
 
-  // 4. Chuẩn hóa L2 (Unit Vector 128 chiều) để đối sánh khoảng cách Euclidean tại Backend
-  let normSq = 0;
-  for (const f of rawFeatures) {
-    normSq += f * f;
-  }
-  const norm = Math.sqrt(normSq) || 1.0;
-  const descriptor = rawFeatures.map((f) => Number((f / norm).toFixed(6)));
+  const spoofMetrics = analyzeAntiSpoofing(videoEl, {
+    x: box.x,
+    y: box.y,
+    width: box.width,
+    height: box.height,
+    videoWidth: videoEl.videoWidth,
+    videoHeight: videoEl.videoHeight,
+  });
+
+  const imageBase64 = captureSnapshotBase64(videoEl);
+  const descriptor = Array.from(detection.descriptor).map((v) => Number(v.toFixed(6)));
 
   return {
     valid: true,
     imageBase64,
     descriptor,
+    spoofMetrics,
   };
 }
 
@@ -160,10 +162,18 @@ export function getFaceErrorLocaleKey(
       return 'e_camera_connect_failed' as const;
     case 'FACE_NOT_DETECTED':
       return 'e_face_not_detected' as const;
+    case 'FACE_MULTIPLE_DETECTED':
+      return 'e_face_multiple_detected' as const;
     case 'FACE_NOT_REGISTERED':
       return 'e_face_not_registered' as const;
     case 'FACE_MISMATCH':
       return 'e_face_mismatch' as const;
+    case 'EMPLOYEE_NOT_FOUND':
+      return 'e_employee_not_found' as const;
+    case 'FACE_SPOOF_PHONE_SCREEN':
+      return 'e_face_spoof_phone_screen' as const;
+    case 'FACE_LIVENESS_FAILED':
+      return 'e_face_liveness_failed' as const;
     default:
       return fallbackKey;
   }

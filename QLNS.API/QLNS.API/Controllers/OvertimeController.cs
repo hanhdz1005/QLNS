@@ -50,7 +50,7 @@ namespace QLNS.API.Controllers
             }));
         }
 
-        [Authorize(Roles = RoleConstants.ApproverRoles)]
+        [Authorize(Roles = RoleConstants.AdminOrHR)]
         [HttpGet("pending")]
         public async Task<ActionResult> GetPendingApprovals()
         {
@@ -96,7 +96,7 @@ namespace QLNS.API.Controllers
             }
         }
 
-        [Authorize(Roles = RoleConstants.ApproverRoles)]
+        [Authorize(Roles = RoleConstants.AdminOrHR)]
         [HttpPost("{id}/approve")]
         public async Task<ActionResult> Approve(Guid id, [FromBody] ReviewOvertimeRequestDto? dto = null)
         {
@@ -114,7 +114,7 @@ namespace QLNS.API.Controllers
             }
         }
 
-        [Authorize(Roles = RoleConstants.ApproverRoles)]
+        [Authorize(Roles = RoleConstants.AdminOrHR)]
         [HttpPost("{id}/reject")]
         public async Task<ActionResult> Reject(Guid id, [FromBody] ReviewOvertimeRequestDto? dto = null)
         {

@@ -1,24 +1,20 @@
 <script setup lang="ts">
-import { ref, reactive, computed } from 'vue';
+import { ref, reactive, computed, onMounted, watch } from 'vue';
 import { useAuthStore } from '@/stores/auth';
 import { useToastStore } from '@/stores/toast';
-import {
-  useCompanySettingsStore,
-  type CompanyPolicySettings,
-} from '@/stores/companySettings';
-import { OvertimeCompensationType } from '@/types';
+import { useCompanySettingsStore, type CompanyPolicySettings } from '@/stores/companySettings';
+import type { UpdateCompanySettingApiDto } from '@/api/companySettings.api';
 import { useI18n } from '@/locales';
+import CompanyOtSettingsTab from './settings/components/CompanyOtSettingsTab.vue';
+import CompanyWorkShiftsSection from './settings/components/CompanyWorkShiftsSection.vue';
+import ConfirmModal from '@/components/ConfirmModal.vue';
 import {
   Settings,
-  Flame,
-  Clock,
-  DollarSign,
+  ShieldCheck,
   CheckCircle2,
   RotateCcw,
-  Save,
-  CalendarPlus,
-  Award,
-  ShieldCheck,
+  CalendarOff,
+  Clock,
 } from 'lucide-vue-next';
 
 const authStore = useAuthStore();
@@ -26,69 +22,152 @@ const toastStore = useToastStore();
 const settingsStore = useCompanySettingsStore();
 const { t } = useI18n();
 
-const canEditPolicy = computed(() =>
-  authStore.hasAnyRole(['Admin', 'HRManager'])
-);
-
-const activeTab = ref<'ot' | 'attendance' | 'payroll'>('ot');
+const canEditPolicy = computed(() => authStore.canManageRolesAndPositions);
 
 const form = reactive<CompanyPolicySettings>({
   ...settingsStore.settings,
+  customOtRates: [...(settingsStore.settings.customOtRates || [])],
 });
 
-const handleSavePolicy = () => {
-  if (!canEditPolicy.value) return;
-  settingsStore.updateSettings({ ...form });
-  toastStore.success(t('t_settings_saved'));
+const syncFormFromStore = () => {
+  Object.assign(form, {
+    ...settingsStore.settings,
+    customOtRates: [...(settingsStore.settings.customOtRates || [])],
+  });
 };
 
-const handleResetDefaults = () => {
+watch(
+  () => ({
+    ...settingsStore.settings,
+    customOtRates: [...(settingsStore.settings.customOtRates || [])],
+  }),
+  () => syncFormFromStore(),
+  { deep: true }
+);
+
+onMounted(async () => {
+  await settingsStore.fetchSettings();
+  syncFormFromStore();
+});
+
+const isOtDirty = computed(() => {
+  const s = settingsStore.settings;
+  return (
+    form.defaultOtMode !== s.defaultOtMode ||
+    form.allowEmployeeChooseOtMode !== s.allowEmployeeChooseOtMode ||
+    form.allowApproverOverrideOtMode !== s.allowApproverOverrideOtMode ||
+    Number(form.maxMonthlyOtHours) !== Number(s.maxMonthlyOtHours) ||
+    Number(form.hoursPerCompDay) !== Number(s.hoursPerCompDay) ||
+    Number(form.weekdayMultiplier) !== Number(s.weekdayMultiplier) ||
+    Number(form.weekendMultiplier) !== Number(s.weekendMultiplier) ||
+    Number(form.holidayMultiplier) !== Number(s.holidayMultiplier) ||
+    JSON.stringify(form.customOtRates || []) !== JSON.stringify(s.customOtRates || [])
+  );
+});
+
+const isLeaveDirty = computed(() => {
+  const s = settingsStore.settings;
+  return (
+    Number(form.monthlyPaidLeaveDays) !== Number(s.monthlyPaidLeaveDays) ||
+    Number(form.unpaidLeavePenaltyAmount) !== Number(s.unpaidLeavePenaltyAmount)
+  );
+});
+
+const isGraceDirty = computed(
+  () => Number(form.lateGraceMinutes) !== Number(settingsStore.settings.lateGraceMinutes)
+);
+
+// Per-section confirm modal
+const showConfirmModal = ref(false);
+const savingSection = ref(false);
+const pendingPayload = ref<UpdateCompanySettingApiDto | null>(null);
+
+const requestSectionSave = (section: 'ot' | 'leave' | 'grace') => {
   if (!canEditPolicy.value) return;
-  settingsStore.resetDefaults();
-  Object.assign(form, settingsStore.settings);
-  toastStore.info(t('t_settings_reset'));
+  if (section === 'ot') {
+    pendingPayload.value = {
+      defaultOtMode: form.defaultOtMode,
+      allowEmployeeChooseOtMode: form.allowEmployeeChooseOtMode,
+      allowApproverOverrideOtMode: form.allowApproverOverrideOtMode,
+      maxMonthlyOtHours: form.maxMonthlyOtHours,
+      hoursPerCompDay: form.hoursPerCompDay,
+      weekdayMultiplier: form.weekdayMultiplier,
+      weekendMultiplier: form.weekendMultiplier,
+      holidayMultiplier: form.holidayMultiplier,
+      customOtRates: [...(form.customOtRates || [])],
+    };
+  } else if (section === 'leave') {
+    pendingPayload.value = {
+      monthlyPaidLeaveDays: form.monthlyPaidLeaveDays,
+      unpaidLeavePenaltyAmount: form.unpaidLeavePenaltyAmount,
+    };
+  } else {
+    pendingPayload.value = {
+      lateGraceMinutes: form.lateGraceMinutes,
+    };
+  }
+  showConfirmModal.value = true;
+};
+
+const confirmSaveSection = async () => {
+  if (!pendingPayload.value) return;
+  savingSection.value = true;
+  try {
+    const ok = await settingsStore.savePartialSettings(pendingPayload.value);
+    if (ok) {
+      toastStore.success(t('t_settings_saved'));
+      showConfirmModal.value = false;
+      pendingPayload.value = null;
+    }
+  } catch (err: unknown) {
+    const msg =
+      (err as { response?: { data?: { message?: string } } })?.response?.data?.message ||
+      t('e_save_failed');
+    toastStore.error(msg);
+  } finally {
+    savingSection.value = false;
+  }
+};
+
+const resetSection = (section: 'ot' | 'leave' | 'grace') => {
+  const s = settingsStore.settings;
+  if (section === 'ot') {
+    form.defaultOtMode = s.defaultOtMode;
+    form.allowEmployeeChooseOtMode = s.allowEmployeeChooseOtMode;
+    form.allowApproverOverrideOtMode = s.allowApproverOverrideOtMode;
+    form.maxMonthlyOtHours = s.maxMonthlyOtHours;
+    form.hoursPerCompDay = s.hoursPerCompDay;
+    form.weekdayMultiplier = s.weekdayMultiplier;
+    form.weekendMultiplier = s.weekendMultiplier;
+    form.holidayMultiplier = s.holidayMultiplier;
+    form.customOtRates = [...(s.customOtRates || [])];
+  } else if (section === 'leave') {
+    form.monthlyPaidLeaveDays = s.monthlyPaidLeaveDays;
+    form.unpaidLeavePenaltyAmount = s.unpaidLeavePenaltyAmount;
+  } else {
+    form.lateGraceMinutes = s.lateGraceMinutes;
+  }
 };
 </script>
 
 <template>
-  <div class="space-y-4">
+  <div class="space-y-5">
     <!-- Top Header -->
-    <div class="bg-white/95 backdrop-blur-xs rounded-2xl border border-slate-200/80 p-4 sm:p-5 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-      <div class="flex items-start gap-3">
-        <div class="w-10 h-10 rounded-xl bg-indigo-600 text-white flex items-center justify-center shrink-0 shadow-sm shadow-indigo-500/25">
-          <Settings class="w-5 h-5" />
-        </div>
-        <div>
-          <h1 class="text-base sm:text-lg font-bold text-slate-900">
-            {{ t('l_settings_page_title') }}
-          </h1>
-          <p class="text-xs text-slate-500 mt-0.5">
-            {{ t('l_settings_page_subtitle') }}
-          </p>
-        </div>
+    <div class="bg-white rounded-2xl border border-slate-200/80 p-4 sm:p-5 shadow-2xs flex items-start gap-3">
+      <div class="w-10 h-10 rounded-xl bg-indigo-600 text-white flex items-center justify-center shrink-0 shadow-sm shadow-indigo-500/25">
+        <Settings class="w-5 h-5" />
       </div>
-
-      <div v-if="canEditPolicy" class="flex items-center gap-2 shrink-0">
-        <button
-          type="button"
-          @click="handleResetDefaults"
-          class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 transition-colors"
-        >
-          <RotateCcw class="w-3.5 h-3.5" />
-          {{ t('b_reset_default_settings') }}
-        </button>
-        <button
-          type="button"
-          @click="handleSavePolicy"
-          class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-700 shadow-sm shadow-indigo-600/20 transition-colors"
-        >
-          <Save class="w-3.5 h-3.5" />
-          {{ t('b_save_settings') }}
-        </button>
+      <div>
+        <h1 class="text-base sm:text-lg font-bold text-slate-900">
+          {{ t('l_settings_page_title') }}
+        </h1>
+        <p class="text-xs text-slate-500 mt-0.5">
+          {{ t('l_settings_page_subtitle') }}
+        </p>
       </div>
     </div>
 
-    <!-- Read-only notice for non-admin/HR -->
+    <!-- Read-only notice -->
     <div
       v-if="!canEditPolicy"
       class="p-3.5 rounded-xl bg-amber-50 border border-amber-200/80 flex items-center gap-2.5 text-xs text-amber-800"
@@ -97,313 +176,167 @@ const handleResetDefaults = () => {
       <span>{{ t('l_readonly_policy_notice') }}</span>
     </div>
 
-    <!-- Navigation Tabs -->
-    <div class="flex flex-wrap items-center gap-2 bg-white/90 p-1.5 rounded-2xl border border-slate-200/80 shadow-2xs w-fit">
-      <button
-        type="button"
-        @click="activeTab = 'ot'"
-        :class="[
-          'inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold transition-all',
-          activeTab === 'ot'
-            ? 'bg-indigo-600 text-white shadow-xs'
-            : 'text-slate-600 hover:bg-slate-100',
-        ]"
-      >
-        <Flame class="w-4 h-4" />
-        {{ t('l_settings_tab_ot') }}
-      </button>
+    <!-- Section 1: Overtime (OT) Policy (all OT settings preserved, single page) -->
+    <div class="space-y-2.5">
+      <CompanyOtSettingsTab :form="form" :can-edit-policy="canEditPolicy" />
 
-      <button
-        type="button"
-        @click="activeTab = 'attendance'"
-        :class="[
-          'inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold transition-all',
-          activeTab === 'attendance'
-            ? 'bg-indigo-600 text-white shadow-xs'
-            : 'text-slate-600 hover:bg-slate-100',
-        ]"
+      <div
+        v-if="canEditPolicy && isOtDirty"
+        class="p-3.5 rounded-2xl bg-indigo-50 border border-indigo-200 flex flex-wrap items-center justify-between gap-3"
       >
-        <Clock class="w-4 h-4" />
-        {{ t('l_settings_tab_attendance') }}
-      </button>
-
-      <button
-        type="button"
-        @click="activeTab = 'payroll'"
-        :class="[
-          'inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold transition-all',
-          activeTab === 'payroll'
-            ? 'bg-indigo-600 text-white shadow-xs'
-            : 'text-slate-600 hover:bg-slate-100',
-        ]"
-      >
-        <DollarSign class="w-4 h-4" />
-        {{ t('l_settings_tab_payroll') }}
-      </button>
+        <span class="text-xs font-semibold text-indigo-900">{{ t('l_unsaved_changes_badge') }}</span>
+        <div class="flex items-center gap-2">
+          <button
+            type="button"
+            @click="resetSection('ot')"
+            class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold text-slate-700 bg-white border border-slate-200 hover:bg-slate-50"
+          >
+            <RotateCcw class="w-3.5 h-3.5" />
+            {{ t('b_cancel') }}
+          </button>
+          <button
+            type="button"
+            @click="requestSectionSave('ot')"
+            class="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-xl text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-700 shadow-xs"
+          >
+            <CheckCircle2 class="w-3.5 h-3.5" />
+            {{ t('b_confirm_update_setting') }}
+          </button>
+        </div>
+      </div>
     </div>
 
-    <!-- TAB 1: OVERTIME (OT) POLICY -->
-    <div v-if="activeTab === 'ot'" class="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-2xs space-y-5">
+    <!-- Section 2: Monthly Paid Leave Quota & Unpaid Leave Penalty -->
+    <div class="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-2xs space-y-4">
+      <div class="flex items-start justify-between gap-3">
+        <div>
+          <h2 class="text-sm sm:text-base font-bold text-slate-900 flex items-center gap-2">
+            <CalendarOff class="w-4 h-4 text-indigo-600" />
+            {{ t('l_policy_leave_penalty_title') }}
+          </h2>
+          <p class="text-xs text-slate-500 mt-0.5">{{ t('l_policy_leave_penalty_desc') }}</p>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div class="p-4 rounded-xl bg-slate-50 border border-slate-200/80 space-y-1.5">
+          <label class="block text-xs font-bold text-slate-700">
+            {{ t('l_policy_monthly_paid_leave') }}
+          </label>
+          <input
+            v-model.number="form.monthlyPaidLeaveDays"
+            :disabled="!canEditPolicy"
+            type="number"
+            min="0"
+            max="15"
+            step="0.5"
+            class="w-full px-3.5 py-2 bg-white border border-slate-200 rounded-xl text-xs font-mono font-bold text-indigo-700"
+          />
+          <p class="text-[11px] text-slate-500">{{ t('l_policy_monthly_paid_leave_hint') }}</p>
+        </div>
+
+        <div class="p-4 rounded-xl bg-slate-50 border border-slate-200/80 space-y-1.5">
+          <label class="block text-xs font-bold text-slate-700">
+            {{ t('l_policy_unpaid_leave_penalty') }}
+          </label>
+          <input
+            v-model.number="form.unpaidLeavePenaltyAmount"
+            :disabled="!canEditPolicy"
+            type="number"
+            min="0"
+            step="10000"
+            class="w-full px-3.5 py-2 bg-white border border-slate-200 rounded-xl text-xs font-mono font-bold text-rose-700"
+          />
+          <p class="text-[11px] text-slate-500">{{ t('l_policy_unpaid_leave_penalty_hint') }}</p>
+        </div>
+      </div>
+
+      <div
+        v-if="canEditPolicy && isLeaveDirty"
+        class="p-3 rounded-xl bg-indigo-50 border border-indigo-200 flex flex-wrap items-center justify-between gap-3"
+      >
+        <span class="text-xs font-semibold text-indigo-900">{{ t('l_unsaved_changes_badge') }}</span>
+        <div class="flex items-center gap-2">
+          <button
+            type="button"
+            @click="resetSection('leave')"
+            class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold text-slate-700 bg-white border border-slate-200 hover:bg-slate-50"
+          >
+            <RotateCcw class="w-3.5 h-3.5" />
+            {{ t('b_cancel') }}
+          </button>
+          <button
+            type="button"
+            @click="requestSectionSave('leave')"
+            class="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-xl text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-700 shadow-xs"
+          >
+            <CheckCircle2 class="w-3.5 h-3.5" />
+            {{ t('b_confirm_update_setting') }}
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Section 3: Attendance Late Grace Minutes & Work Shifts -->
+    <div class="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-2xs space-y-4">
       <div>
-        <h2 class="text-sm sm:text-base font-bold text-slate-900">{{ t('l_policy_ot_section_title') }}</h2>
-        <p class="text-xs text-slate-500 mt-0.5">{{ t('l_policy_ot_section_desc') }}</p>
+        <h2 class="text-sm sm:text-base font-bold text-slate-900 flex items-center gap-2">
+          <Clock class="w-4 h-4 text-indigo-600" />
+          {{ t('l_policy_attendance_grace_title') }}
+        </h2>
+        <p class="text-xs text-slate-500 mt-0.5">{{ t('l_policy_attendance_grace_desc') }}</p>
       </div>
 
-      <!-- Default OT Mode Cards -->
-      <div>
-        <label class="block text-xs font-bold text-slate-700 mb-2">
-          {{ t('l_policy_default_ot_mode') }}
+      <div class="max-w-lg p-4 rounded-xl bg-slate-50 border border-slate-200/80 space-y-1.5">
+        <label class="block text-xs font-bold text-slate-700">
+          {{ t('l_policy_late_grace_minutes') }}
         </label>
-        <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
-          <!-- Mode 1: Compensatory Leave -->
-          <button
-            type="button"
-            :disabled="!canEditPolicy"
-            @click="form.defaultOtMode = OvertimeCompensationType.CompensatoryLeave"
-            :class="[
-              'p-4 rounded-xl border text-left transition-all flex flex-col justify-between gap-2 disabled:opacity-75',
-              form.defaultOtMode === OvertimeCompensationType.CompensatoryLeave
-                ? 'bg-emerald-50/80 border-emerald-500 ring-2 ring-emerald-500/20'
-                : 'bg-slate-50/60 border-slate-200 hover:bg-slate-100',
-            ]"
-          >
-            <div class="flex items-center justify-between">
-              <div class="flex items-center gap-2 font-bold text-xs sm:text-sm text-emerald-800">
-                <CalendarPlus class="w-4 h-4 text-emerald-600" />
-                <span>{{ t('l_ot_comp_leave') }}</span>
-              </div>
-              <CheckCircle2
-                v-if="form.defaultOtMode === OvertimeCompensationType.CompensatoryLeave"
-                class="w-4 h-4 text-emerald-600"
-              />
-            </div>
-            <p class="text-xs text-slate-600 leading-relaxed">{{ t('l_ot_comp_leave_desc') }}</p>
-          </button>
+        <input
+          v-model.number="form.lateGraceMinutes"
+          :disabled="!canEditPolicy"
+          type="number"
+          min="0"
+          max="120"
+          class="w-full px-3.5 py-2 bg-white border border-slate-200 rounded-xl text-xs font-mono font-bold text-amber-700"
+        />
+        <p class="text-[11px] text-slate-500">{{ t('l_policy_late_grace_example') }}</p>
+      </div>
 
-          <!-- Mode 2: Recognition Only -->
+      <div
+        v-if="canEditPolicy && isGraceDirty"
+        class="p-3 rounded-xl bg-indigo-50 border border-indigo-200 flex flex-wrap items-center justify-between gap-3"
+      >
+        <span class="text-xs font-semibold text-indigo-900">{{ t('l_unsaved_changes_badge') }}</span>
+        <div class="flex items-center gap-2">
           <button
             type="button"
-            :disabled="!canEditPolicy"
-            @click="form.defaultOtMode = OvertimeCompensationType.RecognitionOnly"
-            :class="[
-              'p-4 rounded-xl border text-left transition-all flex flex-col justify-between gap-2 disabled:opacity-75',
-              form.defaultOtMode === OvertimeCompensationType.RecognitionOnly
-                ? 'bg-indigo-50/80 border-indigo-500 ring-2 ring-indigo-500/20'
-                : 'bg-slate-50/60 border-slate-200 hover:bg-slate-100',
-            ]"
+            @click="resetSection('grace')"
+            class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold text-slate-700 bg-white border border-slate-200 hover:bg-slate-50"
           >
-            <div class="flex items-center justify-between">
-              <div class="flex items-center gap-2 font-bold text-xs sm:text-sm text-indigo-800">
-                <Award class="w-4 h-4 text-indigo-600" />
-                <span>{{ t('l_ot_comp_recognition') }}</span>
-              </div>
-              <CheckCircle2
-                v-if="form.defaultOtMode === OvertimeCompensationType.RecognitionOnly"
-                class="w-4 h-4 text-indigo-600"
-              />
-            </div>
-            <p class="text-xs text-slate-600 leading-relaxed">{{ t('l_ot_comp_recognition_desc') }}</p>
+            <RotateCcw class="w-3.5 h-3.5" />
+            {{ t('b_cancel') }}
           </button>
-
-          <!-- Mode 3: Paid OT -->
           <button
             type="button"
-            :disabled="!canEditPolicy"
-            @click="form.defaultOtMode = OvertimeCompensationType.Paid"
-            :class="[
-              'p-4 rounded-xl border text-left transition-all flex flex-col justify-between gap-2 disabled:opacity-75',
-              form.defaultOtMode === OvertimeCompensationType.Paid
-                ? 'bg-amber-50/80 border-amber-500 ring-2 ring-amber-500/20'
-                : 'bg-slate-50/60 border-slate-200 hover:bg-slate-100',
-            ]"
+            @click="requestSectionSave('grace')"
+            class="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-xl text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-700 shadow-xs"
           >
-            <div class="flex items-center justify-between">
-              <div class="flex items-center gap-2 font-bold text-xs sm:text-sm text-amber-800">
-                <DollarSign class="w-4 h-4 text-amber-600" />
-                <span>{{ t('l_ot_comp_paid') }}</span>
-              </div>
-              <CheckCircle2
-                v-if="form.defaultOtMode === OvertimeCompensationType.Paid"
-                class="w-4 h-4 text-amber-600"
-              />
-            </div>
-            <p class="text-xs text-slate-600 leading-relaxed">{{ t('l_ot_comp_paid_desc') }}</p>
+            <CheckCircle2 class="w-3.5 h-3.5" />
+            {{ t('b_confirm_update_setting') }}
           </button>
         </div>
       </div>
 
-      <!-- Policy Lock Toggles -->
-      <div class="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2 border-t border-slate-100">
-        <label class="flex items-start gap-3 p-3.5 rounded-xl bg-slate-50 border border-slate-200/80 cursor-pointer">
-          <input
-            v-model="form.allowEmployeeChooseOtMode"
-            :disabled="!canEditPolicy"
-            type="checkbox"
-            class="mt-0.5 w-4 h-4 rounded-sm text-indigo-600 focus:ring-indigo-500"
-          />
-          <div>
-            <span class="block text-xs font-bold text-slate-800">
-              {{ t('l_policy_allow_employee_ot_choice') }}
-            </span>
-            <span class="block text-[11px] text-slate-500 mt-0.5 leading-relaxed">
-              {{ t('l_policy_allow_employee_ot_choice_desc') }}
-            </span>
-          </div>
-        </label>
-
-        <label class="flex items-start gap-3 p-3.5 rounded-xl bg-slate-50 border border-slate-200/80 cursor-pointer">
-          <input
-            v-model="form.allowApproverOverrideOtMode"
-            :disabled="!canEditPolicy"
-            type="checkbox"
-            class="mt-0.5 w-4 h-4 rounded-sm text-indigo-600 focus:ring-indigo-500"
-          />
-          <div>
-            <span class="block text-xs font-bold text-slate-800">
-              {{ t('l_policy_allow_approver_ot_override') }}
-            </span>
-            <span class="block text-[11px] text-slate-500 mt-0.5 leading-relaxed">
-              {{ t('l_policy_allow_approver_ot_override_desc') }}
-            </span>
-          </div>
-        </label>
-      </div>
-
-      <!-- Numeric Rules & Multipliers -->
-      <div class="grid grid-cols-2 sm:grid-cols-5 gap-3 pt-2 border-t border-slate-100">
-        <div>
-          <label class="block text-[11px] font-semibold text-slate-600 mb-1">
-            {{ t('l_policy_max_monthly_ot') }}
-          </label>
-          <input
-            v-model.number="form.maxMonthlyOtHours"
-            :disabled="!canEditPolicy"
-            type="number"
-            min="10"
-            max="100"
-            class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-mono font-bold text-slate-800"
-          />
-        </div>
-        <div>
-          <label class="block text-[11px] font-semibold text-slate-600 mb-1">
-            {{ t('l_policy_hours_per_comp_day') }}
-          </label>
-          <input
-            v-model.number="form.hoursPerCompDay"
-            :disabled="!canEditPolicy"
-            type="number"
-            min="4"
-            max="12"
-            class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-mono font-bold text-emerald-700"
-          />
-        </div>
-        <div>
-          <label class="block text-[11px] font-semibold text-slate-600 mb-1">
-            {{ t('l_policy_weekday_multiplier') }}
-          </label>
-          <input
-            v-model.number="form.weekdayMultiplier"
-            :disabled="!canEditPolicy"
-            type="number"
-            step="0.1"
-            min="1"
-            class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-mono font-bold text-indigo-700"
-          />
-        </div>
-        <div>
-          <label class="block text-[11px] font-semibold text-slate-600 mb-1">
-            {{ t('l_policy_weekend_multiplier') }}
-          </label>
-          <input
-            v-model.number="form.weekendMultiplier"
-            :disabled="!canEditPolicy"
-            type="number"
-            step="0.1"
-            min="1"
-            class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-mono font-bold text-amber-700"
-          />
-        </div>
-        <div>
-          <label class="block text-[11px] font-semibold text-slate-600 mb-1">
-            {{ t('l_policy_holiday_multiplier') }}
-          </label>
-          <input
-            v-model.number="form.holidayMultiplier"
-            :disabled="!canEditPolicy"
-            type="number"
-            step="0.1"
-            min="1"
-            class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-mono font-bold text-rose-700"
-          />
-        </div>
-      </div>
+      <!-- Work Shifts Manager -->
+      <CompanyWorkShiftsSection :can-edit-policy="canEditPolicy" />
     </div>
 
-    <!-- TAB 2: WORKING HOURS & ATTENDANCE -->
-    <div v-else-if="activeTab === 'attendance'" class="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-2xs space-y-4">
-      <h2 class="text-sm sm:text-base font-bold text-slate-900">{{ t('l_policy_attendance_section_title') }}</h2>
-
-      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div>
-          <label class="block text-xs font-semibold text-slate-700 mb-1.5">{{ t('l_policy_morning_shift') }}</label>
-          <div class="flex items-center gap-2">
-            <input v-model="form.morningStart" :disabled="!canEditPolicy" type="time" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-mono" />
-            <span class="text-slate-400">-</span>
-            <input v-model="form.morningEnd" :disabled="!canEditPolicy" type="time" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-mono" />
-          </div>
-        </div>
-
-        <div>
-          <label class="block text-xs font-semibold text-slate-700 mb-1.5">{{ t('l_policy_afternoon_shift') }}</label>
-          <div class="flex items-center gap-2">
-            <input v-model="form.afternoonStart" :disabled="!canEditPolicy" type="time" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-mono" />
-            <span class="text-slate-400">-</span>
-            <input v-model="form.afternoonEnd" :disabled="!canEditPolicy" type="time" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-mono" />
-          </div>
-        </div>
-
-        <div>
-          <label class="block text-xs font-semibold text-slate-700 mb-1.5">{{ t('l_policy_grace_period') }}</label>
-          <input v-model="form.gracePeriodTime" :disabled="!canEditPolicy" type="time" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-mono font-bold text-amber-700" />
-        </div>
-
-        <div>
-          <label class="block text-xs font-semibold text-slate-700 mb-1.5">{{ t('l_policy_standard_working_days') }}</label>
-          <input v-model.number="form.standardWorkingDays" :disabled="!canEditPolicy" type="number" min="20" max="26" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-mono font-bold text-indigo-700" />
-        </div>
-      </div>
-
-      <label class="flex items-center gap-3 p-3.5 rounded-xl bg-slate-50 border border-slate-200/80 cursor-pointer">
-        <input v-model="form.excludeSaturday" :disabled="!canEditPolicy" type="checkbox" class="w-4 h-4 rounded-sm text-indigo-600" />
-        <span class="text-xs font-semibold text-slate-800">{{ t('l_policy_exclude_saturday') }}</span>
-      </label>
-    </div>
-
-    <!-- TAB 4: PAYROLL & LEAVE POLICY -->
-    <div v-else class="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-2xs space-y-4">
-      <h2 class="text-sm sm:text-base font-bold text-slate-900">{{ t('l_policy_payroll_section_title') }}</h2>
-
-      <div class="max-w-xs">
-        <label class="block text-xs font-semibold text-slate-700 mb-1.5">{{ t('l_policy_default_annual_leave') }}</label>
-        <input v-model.number="form.defaultAnnualLeaveDays" :disabled="!canEditPolicy" type="number" min="12" max="30" class="w-full px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-mono font-bold text-indigo-700" />
-      </div>
-
-      <div class="grid grid-cols-1 md:grid-cols-3 gap-3 pt-2">
-        <label class="flex items-center gap-3 p-3.5 rounded-xl bg-slate-50 border border-slate-200/80 cursor-pointer">
-          <input v-model="form.includeOvertimePayInPayroll" :disabled="!canEditPolicy" type="checkbox" class="w-4 h-4 rounded-sm text-indigo-600" />
-          <span class="text-xs font-semibold text-slate-800">{{ t('l_policy_payroll_include_ot') }}</span>
-        </label>
-
-        <label class="flex items-center gap-3 p-3.5 rounded-xl bg-slate-50 border border-slate-200/80 cursor-pointer">
-          <input v-model="form.includeInsuranceByDefault" :disabled="!canEditPolicy" type="checkbox" class="w-4 h-4 rounded-sm text-indigo-600" />
-          <span class="text-xs font-semibold text-slate-800">{{ t('l_policy_payroll_include_insurance') }}</span>
-        </label>
-
-        <label class="flex items-center gap-3 p-3.5 rounded-xl bg-slate-50 border border-slate-200/80 cursor-pointer">
-          <input v-model="form.includeTaxByDefault" :disabled="!canEditPolicy" type="checkbox" class="w-4 h-4 rounded-sm text-indigo-600" />
-          <span class="text-xs font-semibold text-slate-800">{{ t('l_policy_payroll_include_tax') }}</span>
-        </label>
-      </div>
-    </div>
+    <ConfirmModal
+      v-model="showConfirmModal"
+      :title="t('l_confirm_update_setting_title')"
+      :message="t('l_confirm_update_setting_msg')"
+      :loading="savingSection"
+      @confirm="confirmSaveSection"
+    />
   </div>
 </template>

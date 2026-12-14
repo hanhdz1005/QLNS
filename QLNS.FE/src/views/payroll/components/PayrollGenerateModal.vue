@@ -1,9 +1,10 @@
 <script setup lang="ts">
+import { ref, watch } from 'vue';
 import type { PayrollGenerateDto } from '@/types';
 import { useI18n } from '@/locales';
 import BaseModal from '@/components/BaseModal.vue';
 
-defineProps<{
+const props = defineProps<{
   modelValue: boolean;
   generateForm: PayrollGenerateDto;
   loading: boolean;
@@ -15,6 +16,24 @@ const emit = defineEmits<{
 }>();
 
 const { t } = useI18n();
+const workingDaysError = ref('');
+
+watch(
+  () => props.modelValue,
+  (open) => {
+    if (open) workingDaysError.value = '';
+  }
+);
+
+const handleSubmit = () => {
+  const days = Number(props.generateForm.standardWorkingDays);
+  if (!Number.isFinite(days) || days < 15 || days > 31) {
+    workingDaysError.value = t('e_val_working_days_range');
+    return;
+  }
+  workingDaysError.value = '';
+  emit('submit');
+};
 </script>
 
 <template>
@@ -24,7 +43,7 @@ const { t } = useI18n();
     max-width="md"
     :title="t('l_generate_payroll_modal_title')"
   >
-    <form @submit.prevent="emit('submit')" class="space-y-4 text-xs">
+    <form novalidate @submit.prevent="handleSubmit" class="space-y-4 text-xs">
       <div class="grid grid-cols-2 gap-3">
         <div>
           <label class="block font-semibold text-slate-700 mb-1">{{ t('l_payroll_period') }}</label>
@@ -48,15 +67,21 @@ const { t } = useI18n();
       </div>
 
       <div>
-        <label class="block font-semibold text-slate-700 mb-1">{{ t('l_standard_working_days') }}</label>
+        <label class="block font-semibold text-slate-700 mb-1">{{ t('l_standard_working_days') }} *</label>
         <input
           v-model.number="generateForm.standardWorkingDays"
           type="number"
           min="15"
           max="31"
-          required
-          class="w-full py-2 px-3 bg-slate-50 border border-slate-200 rounded-xl focus:border-indigo-500 font-mono"
+          @input="workingDaysError = ''"
+          :class="[
+            'w-full py-2 px-3 border rounded-xl font-mono',
+            workingDaysError
+              ? 'bg-rose-50/40 border-rose-400 focus:border-rose-500'
+              : 'bg-slate-50 border-slate-200 focus:border-indigo-500',
+          ]"
         />
+        <p v-if="workingDaysError" class="mt-1 text-[11px] font-medium text-rose-600">{{ workingDaysError }}</p>
       </div>
 
       <div class="space-y-2 pt-2 border-t border-slate-100">
@@ -118,7 +143,7 @@ const { t } = useI18n();
       <button
         type="button"
         :disabled="loading"
-        @click="emit('submit')"
+        @click="handleSubmit"
         class="px-5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl font-semibold text-xs shadow-md shadow-indigo-600/20 transition-colors disabled:opacity-50"
       >
         <span v-if="loading">{{ t('l_calculating_payroll') }}</span>

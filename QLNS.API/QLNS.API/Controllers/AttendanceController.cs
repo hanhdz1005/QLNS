@@ -90,32 +90,16 @@ namespace QLNS.API.Controllers
 
         [Authorize(Roles = RoleConstants.AdminOrHR)]
         [HttpPut("{id}")]
-        public async Task<ActionResult> Update(Guid id, AddAttendanceDto dto)
+        public ActionResult Update(Guid id, AddAttendanceDto dto)
         {
-            try
-            {
-                var data = await _service.UpdateAsync(id, dto);
-                return Ok(Result<AttendanceDto>.Success(data));
-            }
-            catch (KeyNotFoundException ex)
-            {
-                return NotFound(Result<bool>.Failure(ex.Message));
-            }
+            return BadRequest(Result<bool>.Failure("Không được phép chỉnh sửa giờ chấm công Face ID để đảm bảo tính minh bạch dữ liệu."));
         }
 
-        [Authorize(Roles = RoleConstants.AdminOrHRManager)]
+        [Authorize(Roles = RoleConstants.AdminOrHR)]
         [HttpDelete("{id}")]
-        public async Task<ActionResult> Delete(Guid id)
+        public ActionResult Delete(Guid id)
         {
-            try
-            {
-                await _service.DeleteAsync(id);
-                return Ok(Result<bool>.Success(true));
-            }
-            catch (KeyNotFoundException ex)
-            {
-                return NotFound(Result<bool>.Failure(ex.Message));
-            }
+            return BadRequest(Result<bool>.Failure("Không được phép xóa lịch sử chấm công Face ID."));
         }
 
         // B1: Đăng ký đặc điểm nhận diện khuôn mặt lần đầu khi đăng nhập

@@ -9,7 +9,7 @@ namespace QLNS.Core.Interfaces.IService
     public interface ILeaveRequestService
     {
         Task<IEnumerable<LeaveRequestDto>> GetAllAsync();
-        Task<PagedResult<LeaveRequestDto>> GetFilterAsync(int pageIndex, int pageSize, string? search, string? userIdentifier = null);
+        Task<PagedResult<LeaveRequestDto>> GetFilterAsync(int pageIndex, int pageSize, string? search, string? userIdentifier = null, bool departmentScopeOnly = false);
         Task<LeaveRequestDto> GetByIdAsync(Guid id);
         Task<LeaveRequestDto> AddAsync(AddLeaveRequestDto dto);
         Task<LeaveRequestDto> UpdateAsync(Guid id, AddLeaveRequestDto dto);

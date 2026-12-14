@@ -21,7 +21,7 @@ namespace QLNS.API.Controllers
             _contractService = contractService;
         }
 
-        [Authorize(Roles = QLNS.Core.Common.RoleConstants.AdminOrAccountant)]
+        [Authorize(Roles = QLNS.Core.Common.RoleConstants.AdminOrHR)]
         [HttpGet]
         public async Task<ActionResult> GetAll()
         {
@@ -33,7 +33,7 @@ namespace QLNS.API.Controllers
             return Ok(Result<ListItems<ContractDto>>.Success(data));
         }
 
-        [Authorize(Roles = QLNS.Core.Common.RoleConstants.AdminOrAccountant)]
+        [Authorize(Roles = QLNS.Core.Common.RoleConstants.AdminOrHR)]
         [HttpGet("filter")]
         public async Task<ActionResult> GetFilter(
             [FromQuery] int pageIndex = 1,
@@ -44,7 +44,7 @@ namespace QLNS.API.Controllers
             return Ok(Result<PagedResult<ContractDto>>.Success(data));
         }
 
-        [Authorize(Roles = QLNS.Core.Common.RoleConstants.AdminOrAccountant)]
+        [Authorize(Roles = QLNS.Core.Common.RoleConstants.AdminOrHR)]
         [HttpGet("{id}")]
         public async Task<ActionResult> GetById(Guid id)
         {
@@ -67,7 +67,7 @@ namespace QLNS.API.Controllers
             return Ok(Result<IEnumerable<ContractDto>>.Success(items));
         }
 
-        [Authorize(Roles = QLNS.Core.Common.RoleConstants.AdminOrAccountant)]
+        [Authorize(Roles = QLNS.Core.Common.RoleConstants.AdminOrHR)]
         [HttpGet("expiring")]
         public async Task<ActionResult> GetExpiring([FromQuery] int days = 30)
         {
@@ -113,7 +113,7 @@ namespace QLNS.API.Controllers
             }
         }
 
-        [Authorize(Roles = QLNS.Core.Common.RoleConstants.AdminOrHRManager)]
+        [Authorize(Roles = QLNS.Core.Common.RoleConstants.AdminOrHR)]
         [HttpDelete("{id}")]
         public async Task<ActionResult> Delete(Guid id)
         {

@@ -4,12 +4,13 @@ import { useAuthStore } from '@/stores/auth';
 import { useToastStore } from '@/stores/toast';
 import { useI18n } from '@/locales';
 import { departmentApi } from '@/api/department.api';
-import type { DepartmentDto, AddDepartmentDto } from '@/types';
+import { employeeApi } from '@/api/employee.api';
+import type { DepartmentDto, AddDepartmentDto, EmployeeDto } from '@/types';
 import { formatDate } from '@/utils/formatters';
-import BaseModal from '@/components/BaseModal.vue';
 import BasePagination from '@/components/BasePagination.vue';
 import ConfirmModal from '@/components/ConfirmModal.vue';
-import { Building2, Search, Plus, Edit, Trash2 } from 'lucide-vue-next';
+import DepartmentFormModal from './department/components/DepartmentFormModal.vue';
+import { Building2, Search, Plus, Edit, Trash2, UserCheck } from 'lucide-vue-next';
 
 const authStore = useAuthStore();
 const toastStore = useToastStore();
@@ -17,6 +18,7 @@ const { t } = useI18n();
 
 const loading = ref(false);
 const departments = ref<DepartmentDto[]>([]);
+const allEmployees = ref<EmployeeDto[]>([]);
 const pageIndex = ref(1);
 const pageSize = ref(10);
 const totalCount = ref(0);
@@ -32,27 +34,38 @@ const fetchDepartments = async () => {
       totalCount.value = res.data.totalCount;
       totalPages.value = res.data.totalPages;
     }
-  } catch (error) {
+  } catch {
     toastStore.error(t('e_load_departments_failed'));
   } finally {
     loading.value = false;
   }
 };
 
-let searchTimeout: any;
+const loadCandidates = async () => {
+  try {
+    const empRes = await employeeApi.getAll();
+    if (empRes.isSuccess && empRes.data?.items) {
+      allEmployees.value = empRes.data.items;
+    }
+  } catch {
+    // ignore
+  }
+};
+
+let searchTimeout: ReturnType<typeof setTimeout> | null = null;
 watch(search, () => {
-  clearTimeout(searchTimeout);
+  if (searchTimeout) clearTimeout(searchTimeout);
   searchTimeout = setTimeout(() => {
     pageIndex.value = 1;
     fetchDepartments();
   }, 400);
 });
 
-onMounted(() => {
-  fetchDepartments();
+onMounted(async () => {
+  await Promise.all([fetchDepartments(), loadCandidates()]);
 });
 
-// Add / Edit Modal
+// Detail / Add / Edit Modal
 const showModal = ref(false);
 const isEditing = ref(false);
 const editingId = ref<string | null>(null);
@@ -61,6 +74,7 @@ const formLoading = ref(false);
 const formData = reactive<AddDepartmentDto>({
   departmentName: '',
   description: '',
+  managerEmployeeId: null,
 });
 
 const openAddModal = () => {
@@ -68,7 +82,9 @@ const openAddModal = () => {
   editingId.value = null;
   formData.departmentName = '';
   formData.description = '';
+  formData.managerEmployeeId = null;
   showModal.value = true;
+  loadCandidates();
 };
 
 const openEditModal = (d: DepartmentDto) => {
@@ -76,7 +92,9 @@ const openEditModal = (d: DepartmentDto) => {
   editingId.value = d.id;
   formData.departmentName = d.departmentName;
   formData.description = d.description || '';
+  formData.managerEmployeeId = d.managerEmployeeId || null;
   showModal.value = true;
+  loadCandidates();
 };
 
 const handleSubmit = async () => {
@@ -84,26 +102,38 @@ const handleSubmit = async () => {
     toastStore.warning(t('e_enter_department_name'));
     return;
   }
+  if (allEmployees.value.length > 0 && !formData.managerEmployeeId) {
+    toastStore.warning(t('e_dept_manager_required'));
+    return;
+  }
 
   formLoading.value = true;
   try {
+    const payload: AddDepartmentDto = {
+      departmentName: formData.departmentName.trim(),
+      description: formData.description?.trim() || '',
+      managerEmployeeId: formData.managerEmployeeId || null,
+    };
+
     if (isEditing.value && editingId.value) {
-      const res = await departmentApi.update(editingId.value, formData);
+      const res = await departmentApi.update(editingId.value, payload);
       if (res.isSuccess) {
         toastStore.success(t('t_department_updated'));
         showModal.value = false;
         fetchDepartments();
       }
     } else {
-      const res = await departmentApi.add(formData);
+      const res = await departmentApi.add(payload);
       if (res.isSuccess) {
         toastStore.success(t('t_department_added'));
         showModal.value = false;
         fetchDepartments();
       }
     }
-  } catch (error: any) {
-    const msg = error.response?.data?.message || t('e_save_department_failed');
+  } catch (err: unknown) {
+    const msg =
+      (err as { response?: { data?: { message?: string } } })?.response?.data?.message ||
+      t('e_save_department_failed');
     toastStore.error(msg);
   } finally {
     formLoading.value = false;
@@ -130,8 +160,10 @@ const handleDelete = async () => {
       showDeleteModal.value = false;
       fetchDepartments();
     }
-  } catch (error: any) {
-    const msg = error.response?.data?.message || t('e_delete_department_failed');
+  } catch (err: unknown) {
+    const msg =
+      (err as { response?: { data?: { message?: string } } })?.response?.data?.message ||
+      t('e_delete_department_failed');
     toastStore.error(msg);
   } finally {
     deleteLoading.value = false;
@@ -154,7 +186,7 @@ const handleDelete = async () => {
       </div>
 
       <button
-        v-if="authStore.isAdmin"
+        v-if="authStore.canManageRolesAndPositions"
         @click="openAddModal"
         class="inline-flex items-center gap-2 px-3.5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs sm:text-sm font-semibold shadow-md shadow-indigo-600/20 transition-colors"
       >
@@ -184,7 +216,7 @@ const handleDelete = async () => {
             <tr class="bg-slate-50/90 border-b border-slate-200/80 text-slate-500 font-semibold uppercase tracking-wider">
               <th class="py-3 px-4">{{ t('l_department_name') }}</th>
               <th class="py-3 px-4">{{ t('l_department_code') }}</th>
-              <th class="py-3 px-4">{{ t('l_department_description') }}</th>
+              <th class="py-3 px-4">{{ t('l_dept_manager_label') }}</th>
               <th class="py-3 px-4">{{ t('l_established_date') }}</th>
               <th class="py-3 px-4 text-right">{{ t('l_actions') }}</th>
             </tr>
@@ -207,16 +239,26 @@ const handleDelete = async () => {
               :key="dept.id"
               class="hover:bg-slate-50/60 transition-colors"
             >
-              <td class="py-3 px-4 font-semibold text-slate-800 text-xs sm:text-sm">
-                {{ dept.departmentName }}
+              <td class="py-3 px-4">
+                <div class="font-semibold text-slate-800 text-xs sm:text-sm">{{ dept.departmentName }}</div>
+                <div class="text-[11px] text-slate-400 truncate max-w-xs">{{ dept.description || t('l_no_description') }}</div>
               </td>
 
               <td class="py-3 px-4 font-mono text-indigo-600 font-medium">
                 {{ dept.code || '—' }}
               </td>
 
-              <td class="py-3 px-4 text-slate-500 max-w-md truncate">
-                {{ dept.description || t('l_no_description') }}
+              <td class="py-3 px-4">
+                <span
+                  v-if="dept.managerEmployeeName"
+                  class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-indigo-50 text-indigo-700 font-semibold border border-indigo-100"
+                >
+                  <UserCheck class="w-3.5 h-3.5" />
+                  {{ dept.managerEmployeeName }}
+                </span>
+                <span v-else class="px-2 py-0.5 rounded-lg bg-amber-50 text-amber-700 border border-amber-200 font-semibold">
+                  {{ t('l_dept_hr_unassigned') }}
+                </span>
               </td>
 
               <td class="py-3 px-4 text-slate-500">
@@ -224,7 +266,7 @@ const handleDelete = async () => {
               </td>
 
               <td class="py-3 px-4 text-right">
-                <div v-if="authStore.isAdmin" class="inline-flex items-center gap-1">
+                <div v-if="authStore.canManageRolesAndPositions" class="inline-flex items-center gap-1">
                   <button
                     @click="openEditModal(dept)"
                     :title="t('b_edit')"
@@ -256,54 +298,15 @@ const handleDelete = async () => {
       />
     </div>
 
-    <!-- Modal Form -->
-    <BaseModal
+    <!-- Detail & Edit Department Modal -->
+    <DepartmentFormModal
       v-model="showModal"
-      :title="isEditing ? t('l_edit_department_modal_title') : t('l_add_department_modal_title')"
-      max-width="md"
-    >
-      <form @submit.prevent="handleSubmit" class="space-y-4 text-xs">
-        <div>
-          <label class="block font-semibold text-slate-700 mb-1">{{ t('l_department_name') }} *</label>
-          <input
-            v-model="formData.departmentName"
-            type="text"
-            required
-            :placeholder="t('l_department_name_placeholder')"
-            class="w-full py-2 px-3 bg-slate-50 border border-slate-200 rounded-xl focus:border-indigo-500 focus:bg-white"
-          />
-        </div>
-
-        <div>
-          <label class="block font-semibold text-slate-700 mb-1">{{ t('l_department_function_desc') }}</label>
-          <textarea
-            v-model="formData.description"
-            rows="3"
-            :placeholder="t('l_department_function_placeholder')"
-            class="w-full py-2 px-3 bg-slate-50 border border-slate-200 rounded-xl focus:border-indigo-500 focus:bg-white"
-          />
-        </div>
-      </form>
-
-      <template #footer>
-        <button
-          type="button"
-          @click="showModal = false"
-          class="px-4 py-2 text-slate-600 hover:bg-slate-100 rounded-xl font-medium text-xs transition-colors"
-        >
-          {{ t('b_cancel') }}
-        </button>
-        <button
-          type="button"
-          :disabled="formLoading"
-          @click="handleSubmit"
-          class="px-5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl font-semibold text-xs shadow-md shadow-indigo-600/20 transition-colors disabled:opacity-50"
-        >
-          <span v-if="formLoading">{{ t('b_saving') }}</span>
-          <span v-else>{{ isEditing ? t('b_save') : t('b_save_new') }}</span>
-        </button>
-      </template>
-    </BaseModal>
+      :is-editing="isEditing"
+      :form-data="formData"
+      :all-employees="allEmployees"
+      :loading="formLoading"
+      @submit="handleSubmit"
+    />
 
     <!-- Delete Confirm -->
     <ConfirmModal

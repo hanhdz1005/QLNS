@@ -13,7 +13,7 @@ import PayrollTable from './payroll/components/PayrollTable.vue';
 import PayrollPayslipModal from './payroll/components/PayrollPayslipModal.vue';
 import PayrollGenerateModal from './payroll/components/PayrollGenerateModal.vue';
 import MyPayslipView from './payroll/components/MyPayslipView.vue';
-import { DollarSign, FileText, User } from 'lucide-vue-next';
+import { DollarSign, FileText, User, Info } from 'lucide-vue-next';
 
 const authStore = useAuthStore();
 const toastStore = useToastStore();
@@ -123,7 +123,7 @@ const fetchMyPayslip = async () => {
 const exportSalaryCsv = async () => {
   try {
     const blob = await exportApi.exportSalaryCsv(selectedMonth.value, selectedYear.value);
-    exportApi.downloadBlob(blob, `Bang_luong_thang_${selectedMonth.value}_${selectedYear.value}.csv`);
+    exportApi.downloadBlob(blob, `Bang_luong_du_kien_thang_${selectedMonth.value}_${selectedYear.value}.csv`);
     toastStore.success(t('t_export_success'));
   } catch {
     toastStore.error(t('e_export_failed'));
@@ -148,6 +148,9 @@ onMounted(() => {
         <h1 class="text-lg sm:text-xl font-bold text-slate-800 tracking-tight flex items-center gap-2.5">
           <DollarSign class="w-5 h-5 text-indigo-600" />
           {{ t('n_payroll') }}
+          <span class="px-2 py-0.5 rounded-lg bg-amber-100 text-amber-800 border border-amber-200 text-[11px] font-bold uppercase tracking-wide">
+            {{ t('l_estimated_payroll_badge') }}
+          </span>
         </h1>
         <p class="text-xs text-slate-500 hidden sm:block mt-0.5">
           {{ t('l_payroll_subtitle') }}
@@ -179,6 +182,12 @@ onMounted(() => {
           {{ t('l_tab_my_payslip') }}
         </button>
       </div>
+    </div>
+
+    <!-- Estimated Payroll Disclaimer -->
+    <div class="p-3.5 rounded-2xl bg-amber-50/90 border border-amber-200/80 flex items-start gap-2.5 text-xs text-amber-900">
+      <Info class="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+      <p class="leading-relaxed">{{ t('l_estimated_payroll_disclaimer') }}</p>
     </div>
 
     <!-- Company Tab -->

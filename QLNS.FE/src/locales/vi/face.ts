@@ -7,9 +7,8 @@ export const face = {
   b_capture_first_face: 'Quét Khuôn Mặt Tự Động',
   b_retake_face: 'Quét lại mẫu khuôn mặt',
   b_confirm_register_face: 'Lưu Khuôn Mặt Vào Hệ Thống',
-  b_update_face: 'Cập nhật lại khuôn mặt',
+  b_update_face: 'Cập nhật lại khuôn mặt',  
   b_open_face_scanner: 'Chấm công',
-  b_simulate_camera_error: 'Mô phỏng Lỗi Camera',
   b_scan_next_now: 'Quét lượt tiếp theo ngay',
   b_toggle_auto_scan: 'Chế độ tự động quét Real-time',
 
@@ -29,14 +28,21 @@ export const face = {
   l_camera_not_connected_desc:
     'Nhấn nút Bật Camera bên dưới để hệ thống tự động nhận diện khuôn mặt mà không cần bấm chụp.',
   l_face_analyzing: 'Đã khóa khuôn mặt 100% — Đang tự động đối sánh với Database...',
+  l_face_loading_models: 'Đang khởi tạo mô hình AI nhận diện khuôn mặt...',
   l_face_locking_progress: 'Đang tự động quét & khóa khuôn mặt ổn định',
   l_face_cooldown_active: 'Đã ghi nhận chấm công! Tự động mở quét tiếp sau',
   l_face_detected_valid: 'Đã tự động trích xuất thành công 128 đặc điểm nhận diện khuôn mặt',
   l_similarity_score: 'Độ khớp DB',
   l_error_code_label: 'Mã lỗi trả về (Error Code)',
-  l_face_guide_1: 'Nhìn thẳng vào camera, giữ khuôn mặt ổn định khoảng 1 giây.',
-  l_face_guide_2: 'Hệ thống tự động quét liên tục mà không cần nhấn nút chụp.',
-  l_face_guide_3: 'Chỉ tính lần quét ĐẦU (Vào) và lần quét CUỐI (Ra) trong ngày theo giờ hành chính + OT đã duyệt.',
+  l_face_guide_1: 'Nhìn thẳng vào camera, giữ khuôn mặt ổn định trong khung elip khoảng 1 giây.',
+  l_face_guide_2: 'Hệ thống tự động quét và nhận diện liên tục mà không cần quay đầu hay nhấn nút chụp.',
+  l_face_guide_3: 'Không sử dụng ảnh chụp hoặc màn hình điện thoại — hệ thống tự động chặn giả mạo.',
+  l_liveness_align: 'Bước 1/3: Giữ khuôn mặt chính diện trong khung elip',
+  l_liveness_turn_left: 'Bước 2/3: Quay nhẹ đầu sang TRÁI',
+  l_liveness_turn_right: 'Bước 2/3: Quay nhẹ đầu sang PHẢI',
+  l_liveness_return_center: 'Bước 3/3: Quay đầu trở lại chính diện để hoàn tất',
+  l_liveness_shield_active: 'Chống giả mạo màn hình: Đang bật',
+  l_liveness_spoof_warning: 'Cảnh báo: Phát hiện ảnh chụp / màn hình điện thoại!',
   l_first_check_in_label: 'Lần quét đầu (Giờ vào)',
   l_last_check_out_label: 'Lần quét cuối (Giờ ra)',
   l_regular_hours_label: 'Giờ công hành chính',
@@ -53,6 +59,8 @@ export const face = {
   s_face_mismatched: 'Không khớp đặc điểm',
   s_auto_scan_on: 'Tự động quét: BẬT',
   s_auto_scan_off: 'Tự động quét: TẮT',
+  s_liveness_active: 'Chống giả mạo',
+  s_spoof_blocked: 'Đã chặn giả mạo',
 
   // Toasts
   t_camera_connected: 'Đã bật Camera — Hệ thống bắt đầu tự động quét khuôn mặt Real-time!',
@@ -71,9 +79,17 @@ export const face = {
     'Không thể kết nối với thiết bị Camera của người dùng (Error Code: CAMERA_CONNECT_FAILED).',
   e_face_not_detected:
     'Chưa phát hiện khuôn mặt ổn định trong khung ngắm (Error Code: FACE_NOT_DETECTED).',
+  e_face_multiple_detected:
+    'Phát hiện nhiều hơn 1 khuôn mặt trong khung hình! Vui lòng chỉ để 1 người đứng trước camera (Error Code: FACE_MULTIPLE_DETECTED).',
   e_face_not_registered:
     'Tài khoản chưa có dữ liệu khuôn mặt trong Database (Error Code: FACE_NOT_REGISTERED).',
   e_face_mismatch:
     'Khuôn mặt không khớp với đặc điểm nhận diện gốc trong Database (Error Code: FACE_MISMATCH).',
+  e_employee_not_found:
+    'Tài khoản này chưa có hồ sơ Nhân viên trong danh sách Nhân viên để ghi nhận chấm công. Vui lòng tạo nhân viên với email này trước (Error Code: EMPLOYEE_NOT_FOUND).',
+  e_face_spoof_phone_screen:
+    'Phát hiện nghi vấn sử dụng ảnh chụp hoặc màn hình điện thoại! Vui lòng đưa khuôn mặt thật trực tiếp trước camera (Error Code: FACE_SPOOF_PHONE_SCREEN).',
+  e_face_liveness_failed:
+    'Chưa hoàn tất quét khuôn mặt ổn định. Vui lòng nhìn thẳng vào khung ngắm trước camera (Error Code: FACE_LIVENESS_FAILED).',
   e_face_register_failed: 'Không thể đăng ký dữ liệu khuôn mặt vào hệ thống.',
 };

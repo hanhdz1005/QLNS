@@ -47,6 +47,10 @@ namespace QLNSCore.Entities
         public Employee? Manager { get; set; }
         public ICollection<Employee> Subordinates { get; set; } = new List<Employee>();
 
+        // Ca làm việc được phân công
+        public Guid? WorkShiftId { get; set; }
+        public WorkShift? WorkShift { get; set; }
+
         // Dữ liệu nhận diện khuôn mặt (Face Recognition)
         public string? FaceEmbedding { get; set; }
         public string? FaceImageUrl { get; set; }

@@ -34,7 +34,7 @@ namespace QLNS.API.Controllers
             return Ok(Result<ListItems<DepartmentDto>>.Success(data));
         }
 
-        [Authorize(Roles = RoleConstants.AdminOrAccountant)]
+        [Authorize(Roles = RoleConstants.AdminOrHR)]
         [HttpGet("filter")]
         public async Task<ActionResult> GetFilter(
             [FromQuery] int pageIndex = 1,
@@ -45,7 +45,7 @@ namespace QLNS.API.Controllers
             return Ok(Result<PagedResult<DepartmentDto>>.Success(data));
         }
 
-        [Authorize(Roles = RoleConstants.AdminOrAccountant)]
+        [Authorize(Roles = RoleConstants.AdminOrHR)]
         [HttpGet("{id}")]
         public async Task<ActionResult<Department>> GetDepartmentById(Guid id)
         {
@@ -60,7 +60,7 @@ namespace QLNS.API.Controllers
             }
         }
 
-        [Authorize(Roles = RoleConstants.Admin)]
+        [Authorize(Roles = RoleConstants.AdminOrHR)]
         [HttpPost]
         public async Task<ActionResult> AddDepartment(AddDepartmentDto department)
         {
@@ -69,13 +69,17 @@ namespace QLNS.API.Controllers
                 var data = await _departmentService.AddAsync(department);
                 return Ok(Result<DepartmentDto>.Success(data));
             }
+            catch (KeyNotFoundException ex)
+            {
+                return NotFound(Result<string>.Failure(ex.Message));
+            }
             catch (InvalidOperationException ex)
             {
                 return BadRequest(Result<bool>.Failure(ex.Message));
             }
         }
 
-        [Authorize(Roles = RoleConstants.Admin)]
+        [Authorize(Roles = RoleConstants.AdminOrHR)]
         [HttpPut("{id}")]
         public async Task<ActionResult> UpdateById(Guid id, AddDepartmentDto department)
         {
@@ -88,9 +92,13 @@ namespace QLNS.API.Controllers
             {
                 return NotFound(Result<bool>.Failure(ex.Message));
             }
+            catch (InvalidOperationException ex)
+            {
+                return BadRequest(Result<string>.Failure(ex.Message));
+            }
         }
 
-        [Authorize(Roles = RoleConstants.Admin)]
+        [Authorize(Roles = RoleConstants.AdminOrHR)]
         [HttpDelete("{id}")]
         public async Task<ActionResult> DeleteById(Guid id)
         {

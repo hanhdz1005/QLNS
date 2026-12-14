@@ -92,7 +92,7 @@ namespace QLNS.Core.Services
                 .Where(o => o.EmployeeId == employeeId && o.Date.Month == month && o.Date.Year == year && o.Status == OvertimeStatus.Approved)
                 .ToListAsync();
 
-            var (actualWorkDays, otHours, otPay) = PayrollCalculator.CalculateAttendanceDetails(
+            var (actualWorkDays, otHours, otPay, nonTaxableOtPay) = PayrollCalculator.CalculateAttendanceDetails(
                 attendances,
                 baseSalary,
                 standardWorkingDays,
@@ -118,7 +118,7 @@ namespace QLNS.Core.Services
             var totalBonus = bonusesPenalties.Where(bp => bp.Type == BonusPenaltyType.Bonus).Sum(bp => bp.Amount);
             var totalPenalty = bonusesPenalties.Where(bp => bp.Type == BonusPenaltyType.Penalty).Sum(bp => bp.Amount);
 
-            // 4. Tính toán toàn diện theo quy chuẩn doanh nghiệp
+            // 4. Tính toán toàn diện lương dự kiến theo quy chuẩn doanh nghiệp
             var calc = PayrollCalculator.Calculate(
                 baseSalary: baseSalary,
                 allowance: allowance,
@@ -131,7 +131,8 @@ namespace QLNS.Core.Services
                 totalPenalty: totalPenalty,
                 calculateAttendance: true,
                 includeInsurance: true,
-                includeTax: true);
+                includeTax: true,
+                nonTaxableOtPay: nonTaxableOtPay);
 
             // 5. Tự động lưu/cập nhật vào bảng Salary nếu được yêu cầu
             if (saveToDb)
@@ -269,7 +270,7 @@ namespace QLNS.Core.Services
 
                 var empAttendances = allAttendances.Where(a => a.EmployeeId == employee.Id).ToList();
                 var empOts = allApprovedOts.Where(o => o.EmployeeId == employee.Id).ToList();
-                var (actualWorkDays, otHours, otPay) = PayrollCalculator.CalculateAttendanceDetails(
+                var (actualWorkDays, otHours, otPay, nonTaxableOtPay) = PayrollCalculator.CalculateAttendanceDetails(
                     empAttendances,
                     baseSalary,
                     standardWorkingDays,
@@ -295,7 +296,8 @@ namespace QLNS.Core.Services
                     totalPenalty: totalPenalty,
                     calculateAttendance: dto.CalculateAttendance,
                     includeInsurance: dto.IncludeInsurance,
-                    includeTax: dto.IncludeTax);
+                    includeTax: dto.IncludeTax,
+                    nonTaxableOtPay: nonTaxableOtPay);
 
                 if (dto.SaveToDatabase)
                 {

@@ -101,12 +101,6 @@ export function useCamera() {
     isCameraConnected.value = false;
   };
 
-  const simulateCameraError = async (code: CameraErrorCode = 'CAMERA_CONNECT_FAILED') => {
-    disconnectCamera();
-    cameraErrorCode.value = code;
-    await reportErrorToBackend(code, `Simulated camera error: ${code}`);
-  };
-
   onUnmounted(() => {
     disconnectCamera();
   });
@@ -118,6 +112,5 @@ export function useCamera() {
     cameraErrorCode,
     connectCamera,
     disconnectCamera,
-    simulateCameraError,
   };
 }

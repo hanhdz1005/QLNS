@@ -4,6 +4,7 @@ import { useAuthStore } from '@/stores/auth';
 import { useCompanySettingsStore } from '@/stores/companySettings';
 import AppSidebar from '@/components/layout/AppSidebar.vue';
 import AppNavbar from '@/components/layout/AppNavbar.vue';
+import ForceChangePasswordModal from '@/components/ForceChangePasswordModal.vue';
 import FirstTimeFaceModal from '@/views/attendance/components/FirstTimeFaceModal.vue';
 
 const authStore = useAuthStore();
@@ -31,6 +32,7 @@ const closeMobileSidebar = () => {
       settingsStore.currentTheme.appBgClass,
     ]"
   >
+    <ForceChangePasswordModal :show="authStore.needsPasswordChange" />
     <FirstTimeFaceModal :show="authStore.needsFaceRegistration" :mandatory="true" />
 
     <!-- Mobile sidebar backdrop -->

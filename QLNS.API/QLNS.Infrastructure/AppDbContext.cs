@@ -6,7 +6,7 @@ using System.Reflection;
 
 namespace QLNS.Infrastructure
 {
-    public class AppDbContext : IdentityDbContext<AppUser, IdentityRole, string>
+    public class AppDbContext : IdentityDbContext<AppUser, AppRole, string>
     {
         public AppDbContext(DbContextOptions<AppDbContext> options) : base(options)
         {
@@ -22,6 +22,8 @@ namespace QLNS.Infrastructure
         public virtual DbSet<Contract> Contract { get; set; }
         public virtual DbSet<LeaveBalance> LeaveBalance { get; set; }
         public virtual DbSet<OvertimeRequest> OvertimeRequest { get; set; }
+        public virtual DbSet<CompanySetting> CompanySetting { get; set; }
+        public virtual DbSet<WorkShift> WorkShift { get; set; }
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {

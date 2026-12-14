@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, onMounted } from 'vue';
+import { ref, computed, onMounted } from 'vue';
 import { useAuthStore } from '@/stores/auth';
 import { useToastStore } from '@/stores/toast';
 import { useI18n } from '@/locales';
@@ -7,14 +7,14 @@ import { useCamera } from '@/composables/useCamera';
 import { useRealtimeFaceScan } from '@/composables/useRealtimeFaceScan';
 import { getFaceErrorLocaleKey, type FaceExtractionResult } from '@/utils/faceAnalyzer';
 import { attendanceApi } from '@/api/attendance.api';
-import type { FaceCheckInResultDto } from '@/types';
+import type { FaceCheckInResultDto, FaceLivenessDto } from '@/types';
 import FaceScannerResultPanel from './FaceScannerResultPanel.vue';
+import FaceLivenessOverlay from './FaceLivenessOverlay.vue';
 import {
   Camera,
   CameraOff,
   ScanFace,
   RefreshCw,
-  ShieldAlert,
   Sparkles,
 } from 'lucide-vue-next';
 
@@ -34,7 +34,6 @@ const {
   cameraErrorCode,
   connectCamera,
   disconnectCamera,
-  simulateCameraError,
 } = useCamera();
 
 const checkInLoading = ref(false);
@@ -44,7 +43,10 @@ const lastSnapshotPreview = ref('');
 
 const getErrorMessageByCode = (code: string | null) => t(getFaceErrorLocaleKey(code));
 
-const submitExtractedFace = async (extracted: FaceExtractionResult): Promise<boolean> => {
+const submitExtractedFace = async (
+  extracted: FaceExtractionResult,
+  liveness: FaceLivenessDto
+): Promise<boolean> => {
   verificationErrorCode.value = null;
   lastSnapshotPreview.value = extracted.imageBase64;
   checkInLoading.value = true;
@@ -53,6 +55,7 @@ const submitExtractedFace = async (extracted: FaceExtractionResult): Promise<boo
     const res = await attendanceApi.faceCheckIn({
       capturedImageBase64: extracted.imageBase64,
       capturedFaceDescriptor: extracted.descriptor,
+      liveness,
     });
 
     if (res.isSuccess && res.data) {
@@ -95,14 +98,19 @@ const {
   scanState,
   scanProgress,
   cooldownSeconds,
+  spoofErrorCode,
   startAutoScanLoop,
   stopAutoScanLoop,
   resetProgress,
 } = useRealtimeFaceScan(videoRef, isCameraConnected, submitExtractedFace, {
-  requiredStableFrames: 4,
-  intervalMs: 280,
+  requiredStableFrames: 3,
+  intervalMs: 300,
   cooldownTotalSeconds: 8,
 });
+
+const activeVerificationError = computed(
+  () => spoofErrorCode.value || verificationErrorCode.value
+);
 
 const handleConnectCamera = async () => {
   verificationErrorCode.value = null;
@@ -118,14 +126,6 @@ const handleConnectCamera = async () => {
 const handleDisconnectCamera = () => {
   stopAutoScanLoop();
   disconnectCamera();
-};
-
-const handleSimulateCameraError = async () => {
-  stopAutoScanLoop();
-  checkInResult.value = null;
-  verificationErrorCode.value = null;
-  await simulateCameraError('CAMERA_CONNECT_FAILED');
-  toastStore.error(t('e_camera_connect_failed'));
 };
 
 onMounted(() => {
@@ -211,10 +211,20 @@ onMounted(() => {
         <span
           :class="[
             'px-2 py-0.5 rounded-full text-[10px] font-bold',
-            checkInResult?.success ? 'bg-emerald-100 text-emerald-700' : cameraErrorCode || verificationErrorCode ? 'bg-rose-100 text-rose-700' : 'bg-slate-200 text-slate-600',
+            checkInResult?.success && !activeVerificationError
+              ? 'bg-emerald-100 text-emerald-700'
+              : cameraErrorCode || activeVerificationError
+                ? 'bg-rose-100 text-rose-700'
+                : 'bg-slate-200 text-slate-600',
           ]"
         >
-          {{ checkInResult?.success ? t('s_face_matched') : cameraErrorCode || verificationErrorCode ? cameraErrorCode || verificationErrorCode : t('s_camera_disconnected') }}
+          {{
+            checkInResult?.success && !activeVerificationError
+              ? t('s_face_matched')
+              : cameraErrorCode || activeVerificationError
+                ? cameraErrorCode || activeVerificationError
+                : t('s_liveness_active')
+          }}
         </span>
       </div>
     </div>
@@ -234,32 +244,13 @@ onMounted(() => {
             class="w-full h-full object-cover -scale-x-100"
           />
 
-          <!-- Real-Time Radar & Stability Progress Overlay -->
-          <div
+          <!-- Real-Time Face Scan & Anti-Spoofing Overlay -->
+          <FaceLivenessOverlay
             v-if="isCameraConnected"
-            class="absolute inset-0 pointer-events-none flex flex-col items-center justify-center"
-          >
-            <div
-              :class="[
-                'w-44 h-56 rounded-full border-2 transition-all duration-200',
-                scanState === 'locking' || scanState === 'verifying'
-                  ? 'border-emerald-400 shadow-[0_0_35px_rgba(16,185,129,0.55)] scale-105'
-                  : 'border-dashed border-indigo-400/80 shadow-[0_0_20px_rgba(99,102,241,0.3)]',
-              ]"
-            />
-            <div class="mt-3 w-56 bg-slate-900/85 backdrop-blur-xs px-3 py-2 rounded-2xl border border-slate-700 space-y-1.5">
-              <div class="flex items-center justify-between text-[11px] font-semibold text-emerald-300">
-                <span>{{ checkInLoading ? t('l_face_analyzing') : t('l_face_locking_progress') }}</span>
-                <span class="font-mono">{{ scanProgress }}%</span>
-              </div>
-              <div class="w-full h-1.5 bg-slate-700 rounded-full overflow-hidden">
-                <div
-                  class="h-full bg-gradient-to-r from-indigo-500 to-emerald-400 transition-all duration-200"
-                  :style="{ width: `${scanProgress}%` }"
-                />
-              </div>
-            </div>
-          </div>
+            :scan-state="scanState"
+            :scan-progress="scanProgress"
+            :is-verifying="checkInLoading"
+          />
 
           <div
             v-if="!isCameraConnected"
@@ -296,15 +287,6 @@ onMounted(() => {
               <CameraOff class="w-4 h-4 text-rose-500" />
               {{ t('b_disconnect_camera') }}
             </button>
-
-            <button
-              type="button"
-              class="inline-flex items-center gap-1.5 px-3 py-2.5 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-semibold transition-colors"
-              @click="handleSimulateCameraError"
-            >
-              <ShieldAlert class="w-3.5 h-3.5" />
-              {{ t('b_simulate_camera_error') }}
-            </button>
           </div>
         </div>
       </div>
@@ -313,7 +295,7 @@ onMounted(() => {
       <div class="lg:col-span-5">
         <FaceScannerResultPanel
           :camera-error-code="cameraErrorCode"
-          :verification-error-code="verificationErrorCode"
+          :verification-error-code="activeVerificationError"
           :check-in-result="checkInResult"
           :last-snapshot-preview="lastSnapshotPreview"
           :cooldown-seconds="cooldownSeconds"

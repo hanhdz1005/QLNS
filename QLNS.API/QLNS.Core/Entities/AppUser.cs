@@ -13,5 +13,6 @@ namespace QLNSCore.Entities
         public System.DateTime? FaceRegisteredAt { get; set; }
         public string? RefreshToken { get; set; }
         public System.DateTime? RefreshTokenExpiry { get; set; }
+        public bool MustChangePassword { get; set; } = false;
     }
 }

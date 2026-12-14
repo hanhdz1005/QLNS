@@ -37,16 +37,33 @@ namespace QLNS.Core.Dto
         public AttendanceStatus Status { get; set; }
     }
 
+    public class FaceLivenessDto
+    {
+        public string ChallengeType { get; set; } = string.Empty;
+        public bool ChallengePassed { get; set; }
+        public double ScreenSpoofScore { get; set; }
+        public double SkinRatio { get; set; }
+        public double MoireScore { get; set; }
+        public double GlareRatio { get; set; }
+        public double BezelScore { get; set; }
+        public double MotionScore { get; set; }
+        public double BackgroundMotionRatio { get; set; }
+        public int CaptureDurationMs { get; set; }
+        public List<double> ChallengeDescriptor { get; set; } = new();
+    }
+
     public class FaceRegisterDto
     {
         public string CapturedImageBase64 { get; set; } = string.Empty;
         public List<double> FaceDescriptor { get; set; } = new();
+        public FaceLivenessDto? Liveness { get; set; }
     }
 
     public class FaceCheckInDto
     {
         public string CapturedImageBase64 { get; set; } = string.Empty;
         public List<double> CapturedFaceDescriptor { get; set; } = new();
+        public FaceLivenessDto? Liveness { get; set; }
     }
 
     public class FaceCheckInResultDto

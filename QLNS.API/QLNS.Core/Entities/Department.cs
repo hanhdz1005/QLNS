@@ -11,7 +11,8 @@ namespace QLNSCore.Entities
         public string DepartmentName { get; set; }
         public string Code { get; set; }
         public string Description { get; set; }
-         public DateTime CreateDate { get; set; }
+        public DateTime CreateDate { get; set; }
+        public Guid? ManagerEmployeeId { get; set; }
         public ICollection<Employee> Employees { get; set; }
     }
 }

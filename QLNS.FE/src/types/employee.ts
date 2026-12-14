@@ -35,6 +35,11 @@ export interface EmployeeDto {
 
   managerId?: string;
   managerName?: string;
+
+  workShiftId?: string;
+  workShiftName?: string;
+  workShiftStart?: string;
+  workShiftEnd?: string;
 }
 
 export interface AddEmployeeDto {
@@ -65,6 +70,31 @@ export interface AddEmployeeDto {
   emergencyContactRelationship?: string;
 
   managerId?: string;
+  workShiftId?: string;
+}
+
+export interface WorkShiftDto {
+  id: string;
+  name: string;
+  startTime: string;
+  endTime: string;
+  breakMinutes: number;
+  isDefault: boolean;
+  employeeCount: number;
+}
+
+export interface SaveWorkShiftDto {
+  name: string;
+  startTime: string;
+  endTime: string;
+  breakMinutes: number;
+  isDefault: boolean;
+}
+
+export interface ExcelImportResultDto {
+  importedCount: number;
+  skippedCount: number;
+  errors: string[];
 }
 
 export interface DepartmentDto {
@@ -73,11 +103,15 @@ export interface DepartmentDto {
   code?: string;
   description?: string;
   createDate?: string;
+  managerEmployeeId?: string | null;
+  managerEmployeeName?: string | null;
+  employeeCount?: number;
 }
 
 export interface AddDepartmentDto {
   departmentName: string;
   description?: string;
+  managerEmployeeId?: string | null;
 }
 
 export interface PositionDto {
@@ -85,6 +119,7 @@ export interface PositionDto {
   positionName: string;
   baseSalary: number;
   description?: string;
+  isSystemDefault?: boolean;
 }
 
 export interface AddPositionDto {

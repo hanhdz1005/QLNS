@@ -21,8 +21,8 @@ namespace QLNS.Infrastructure.Data.Config
                    .IsRequired();
 
             builder.Property(x => x.Multiplier)
-                   .HasColumnType("decimal(3,2)")
-                   .HasDefaultValue(1.50m)
+                   .HasColumnType("decimal(5,2)")
+                   .HasDefaultValue(1.00m)
                    .IsRequired();
 
             builder.Property(x => x.OtType)

@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { computed, watch } from 'vue';
+import { computed, reactive, watch } from 'vue';
 import { OvertimeType, OvertimeCompensationType, type CreateOvertimeRequestDto } from '@/types';
 import { useCompanySettingsStore } from '@/stores/companySettings';
 import { useAuthStore } from '@/stores/auth';
 import { useI18n } from '@/locales';
 import BaseModal from '@/components/BaseModal.vue';
+import OvertimeRateSelector from './OvertimeRateSelector.vue';
 import { Flame, Clock, Info, CalendarPlus, Award, DollarSign, ShieldCheck, Settings } from 'lucide-vue-next';
 
 const props = defineProps<{
@@ -35,10 +36,12 @@ watch(
     if (!newDate) return;
     const dayOfWeek = new Date(newDate).getDay();
     const isWeekendDay = dayOfWeek === 0 || (dayOfWeek === 6 && settingsStore.settings.excludeSaturday);
-    if (isWeekendDay) {
+    if (isWeekendDay && props.otForm.otType !== OvertimeType.Custom) {
       props.otForm.otType = OvertimeType.Weekend;
-    } else if (props.otForm.otType === OvertimeType.Weekend) {
+      props.otForm.multiplier = settingsStore.settings.weekendMultiplier || 1.5;
+    } else if (!isWeekendDay && props.otForm.otType === OvertimeType.Weekend) {
       props.otForm.otType = OvertimeType.Weekday;
+      props.otForm.multiplier = settingsStore.settings.weekdayMultiplier || 1.0;
     }
   }
 );
@@ -64,18 +67,12 @@ const applyPreset = (start: string, end: string, hours: number, isWeekend = fals
   props.otForm.registeredHours = hours;
   if (isWeekend) {
     props.otForm.otType = OvertimeType.Weekend;
+    props.otForm.multiplier = 1.5;
   }
 };
 
-const currentMultiplier = computed(() => {
-  if (props.otForm.otType === OvertimeType.Holiday || props.otForm.otType === 3) {
-    return settingsStore.settings.holidayMultiplier;
-  }
-  if (props.otForm.otType === OvertimeType.Weekend || props.otForm.otType === 2) {
-    return settingsStore.settings.weekendMultiplier;
-  }
-  return settingsStore.settings.weekdayMultiplier;
-});
+const currentMultiplier = computed(() => props.otForm.multiplier || 1.0);
+const currentRatePercent = computed(() => Math.round(currentMultiplier.value * 100));
 
 const estimatedCompDays = computed(() =>
   ((props.otForm.registeredHours || 0) / (settingsStore.settings.hoursPerCompDay || 8)).toFixed(2)
@@ -84,6 +81,35 @@ const estimatedCompDays = computed(() =>
 const estimatedPaidHours = computed(() =>
   ((props.otForm.registeredHours || 0) * currentMultiplier.value).toFixed(1)
 );
+
+const errors = reactive<Record<string, string>>({});
+const clearErrors = () => Object.keys(errors).forEach((k) => delete errors[k]);
+
+watch(
+  () => props.modelValue,
+  (open) => {
+    if (open) clearErrors();
+  }
+);
+
+const handleValidateAndSubmit = () => {
+  clearErrors();
+  const f = props.otForm;
+  if (!f.date) errors.date = t('e_val_date_required');
+  const startMin = parseTimeToMinutes(f.startTime);
+  const endMin = parseTimeToMinutes(f.endTime);
+  if (startMin !== null && endMin !== null && endMin <= startMin) {
+    errors.endTime = t('e_val_end_time_before_start');
+  }
+  if (!f.registeredHours || f.registeredHours < 0.5 || f.registeredHours > 16) {
+    errors.registeredHours = t('e_val_ot_hours_range');
+  }
+  if (!f.reason || !f.reason.trim()) {
+    errors.reason = t('e_val_reason_required');
+  }
+  if (Object.keys(errors).length > 0) return;
+  emit('submit');
+};
 </script>
 
 <template>
@@ -93,7 +119,7 @@ const estimatedPaidHours = computed(() =>
     max-width="lg"
     @update:model-value="emit('update:modelValue', $event)"
   >
-    <form @submit.prevent="emit('submit')" class="space-y-4">
+    <form novalidate @submit.prevent="handleValidateAndSubmit" class="space-y-4">
       <!-- Info Banner -->
       <div class="p-3 rounded-xl bg-amber-50 border border-amber-200/80 flex items-start gap-2.5">
         <Info class="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
@@ -102,34 +128,30 @@ const estimatedPaidHours = computed(() =>
         </p>
       </div>
 
-      <!-- Date & Day Type -->
-      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-        <div>
-          <label class="block text-xs font-semibold text-slate-700 mb-1.5">
-            {{ t('l_ot_date') }} <span class="text-rose-500">*</span>
-          </label>
-          <input
-            v-model="otForm.date"
-            type="date"
-            required
-            class="w-full px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm text-slate-800 focus:outline-hidden focus:border-indigo-500"
-          />
-        </div>
-
-        <div>
-          <label class="block text-xs font-semibold text-slate-700 mb-1.5">
-            {{ t('l_ot_type_label') }}
-          </label>
-          <select
-            v-model="otForm.otType"
-            class="w-full px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm font-semibold text-slate-800 focus:outline-hidden focus:border-indigo-500"
-          >
-            <option :value="OvertimeType.Weekday">{{ t('l_ot_type_weekday') }}</option>
-            <option :value="OvertimeType.Weekend">{{ t('l_ot_type_weekend') }}</option>
-            <option :value="OvertimeType.Holiday">{{ t('l_ot_type_holiday') }}</option>
-          </select>
-        </div>
+      <!-- Date -->
+      <div>
+        <label class="block text-xs font-semibold text-slate-700 mb-1.5">
+          {{ t('l_ot_date') }} <span class="text-rose-500">*</span>
+        </label>
+        <input
+          v-model="otForm.date"
+          type="date"
+          @input="delete errors.date"
+          :class="[
+            'w-full px-3.5 py-2 rounded-xl border text-xs sm:text-sm text-slate-800 focus:outline-hidden',
+            errors.date ? 'bg-rose-50/50 border-rose-400 focus:border-rose-500' : 'bg-slate-50 border-slate-200 focus:border-indigo-500',
+          ]"
+        />
+        <p v-if="errors.date" class="text-[11px] font-medium text-rose-600 mt-1">{{ errors.date }}</p>
       </div>
+
+      <!-- OT Salary Rate Selector (100% / 150% / 200% + Custom %) -->
+      <OvertimeRateSelector
+        :multiplier="otForm.multiplier ?? 1.0"
+        :ot-type="otForm.otType"
+        @update:multiplier="otForm.multiplier = $event"
+        @update:ot-type="otForm.otType = $event"
+      />
 
       <!-- Quick Shift Presets -->
       <div>
@@ -188,8 +210,13 @@ const estimatedPaidHours = computed(() =>
           <input
             v-model="otForm.endTime"
             type="time"
-            class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm font-mono text-slate-800 focus:outline-hidden focus:border-indigo-500"
+            @input="delete errors.endTime"
+            :class="[
+              'w-full px-3 py-2 rounded-xl border text-xs sm:text-sm font-mono text-slate-800 focus:outline-hidden',
+              errors.endTime ? 'bg-rose-50/50 border-rose-400 focus:border-rose-500' : 'bg-slate-50 border-slate-200 focus:border-indigo-500',
+            ]"
           />
+          <p v-if="errors.endTime" class="text-[11px] font-medium text-rose-600 mt-1">{{ errors.endTime }}</p>
         </div>
 
         <div>
@@ -204,24 +231,28 @@ const estimatedPaidHours = computed(() =>
               step="0.5"
               min="0.5"
               max="16"
-              required
-              class="w-full pl-9 pr-12 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm font-mono font-bold text-indigo-700 focus:outline-hidden focus:border-indigo-500"
+              @input="delete errors.registeredHours"
+              :class="[
+                'w-full pl-9 pr-12 py-2 rounded-xl border text-xs sm:text-sm font-mono font-bold text-indigo-700 focus:outline-hidden',
+                errors.registeredHours ? 'bg-rose-50/50 border-rose-400 focus:border-rose-500' : 'bg-slate-50 border-slate-200 focus:border-indigo-500',
+              ]"
             />
             <span class="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-semibold text-slate-400">
               {{ t('l_hours_unit') }}
             </span>
           </div>
+          <p v-if="errors.registeredHours" class="text-[11px] font-medium text-rose-600 mt-1">{{ errors.registeredHours }}</p>
         </div>
       </div>
 
-      <!-- Company Policy Mode (Locked vs Employee-Selectable) -->
+      <!-- Company Policy Mode -->
       <div>
         <div class="flex items-center justify-between mb-1.5">
           <label class="block text-xs font-semibold text-slate-700">
             {{ t('l_ot_compensation_label') }}
           </label>
           <router-link
-            v-if="authStore.hasAnyRole(['Admin', 'HRManager'])"
+            v-if="authStore.canManageRolesAndPositions"
             to="/settings"
             @click="emit('update:modelValue', false)"
             class="inline-flex items-center gap-1 text-[11px] font-semibold text-indigo-600 hover:text-indigo-800"
@@ -231,7 +262,6 @@ const estimatedPaidHours = computed(() =>
           </router-link>
         </div>
 
-        <!-- Locked by Company Policy -->
         <div
           v-if="!settingsStore.settings.allowEmployeeChooseOtMode"
           class="p-3 rounded-xl bg-indigo-50/60 border border-indigo-200/80 flex items-center justify-between gap-2"
@@ -239,16 +269,10 @@ const estimatedPaidHours = computed(() =>
           <div class="flex items-center gap-2 text-xs">
             <ShieldCheck class="w-4 h-4 text-indigo-600 shrink-0" />
             <span class="text-slate-600">{{ t('l_policy_locked_by_company') }}:</span>
-            <strong
-              v-if="otForm.compensationType === OvertimeCompensationType.CompensatoryLeave"
-              class="text-emerald-700"
-            >
+            <strong v-if="otForm.compensationType === OvertimeCompensationType.CompensatoryLeave" class="text-emerald-700">
               {{ t('l_ot_comp_leave') }}
             </strong>
-            <strong
-              v-else-if="otForm.compensationType === OvertimeCompensationType.RecognitionOnly"
-              class="text-indigo-700"
-            >
+            <strong v-else-if="otForm.compensationType === OvertimeCompensationType.RecognitionOnly" class="text-indigo-700">
               {{ t('l_ot_comp_recognition') }}
             </strong>
             <strong v-else class="text-amber-700">
@@ -257,7 +281,6 @@ const estimatedPaidHours = computed(() =>
           </div>
         </div>
 
-        <!-- Employee-Selectable Cards (when enabled in Company Settings) -->
         <div v-else class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
           <button
             type="button"
@@ -328,7 +351,7 @@ const estimatedPaidHours = computed(() =>
           {{ t('l_ot_benefit_recognition') }}
         </span>
         <span v-else class="font-bold text-amber-700">
-          +{{ estimatedPaidHours }}h {{ t('l_ot_benefit_paid_equiv') }} ({{ currentMultiplier }}x)
+          +{{ estimatedPaidHours }}h {{ t('l_ot_benefit_paid_equiv') }} ({{ currentRatePercent }}%)
         </span>
       </div>
 
@@ -340,10 +363,14 @@ const estimatedPaidHours = computed(() =>
         <textarea
           v-model="otForm.reason"
           rows="2"
-          required
           :placeholder="t('l_ot_reason_placeholder')"
-          class="w-full px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm text-slate-800 placeholder-slate-400 focus:outline-hidden focus:border-indigo-500"
+          @input="delete errors.reason"
+          :class="[
+            'w-full px-3.5 py-2 rounded-xl border text-xs sm:text-sm text-slate-800 placeholder-slate-400 focus:outline-hidden',
+            errors.reason ? 'bg-rose-50/50 border-rose-400 focus:border-rose-500' : 'bg-slate-50 border-slate-200 focus:border-indigo-500',
+          ]"
         />
+        <p v-if="errors.reason" class="text-[11px] font-medium text-rose-600 mt-1">{{ errors.reason }}</p>
       </div>
 
       <!-- Actions -->

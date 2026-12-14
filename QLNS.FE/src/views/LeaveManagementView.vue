@@ -1,23 +1,24 @@
 <script setup lang="ts">
 import { ref, reactive, onMounted, watch } from 'vue';
 import { useAuthStore } from '@/stores/auth';
+import { useCompanySettingsStore } from '@/stores/companySettings';
 import { useToastStore } from '@/stores/toast';
 import { useI18n } from '@/locales';
 import { leaveApi } from '@/api/leave.api';
 import { employeeApi } from '@/api/employee.api';
-import type { LeaveRequestDto, AddLeaveRequestDto, LeaveBalanceDto, EmployeeDto, UpdateLeaveBalanceDto } from '@/types';
+import type { LeaveRequestDto, AddLeaveRequestDto, LeaveBalanceDto, EmployeeDto } from '@/types';
 import { LeaveType } from '@/types';
 import { usePagination } from '@/composables/usePagination';
 import LeaveBalanceCards from './leave/components/LeaveBalanceCards.vue';
 import LeaveRequestsTable from './leave/components/LeaveRequestsTable.vue';
 import LeaveApprovalsTable from './leave/components/LeaveApprovalsTable.vue';
 import LeaveRequestModal from './leave/components/LeaveRequestModal.vue';
-import LeaveConfigBalanceModal from './leave/components/LeaveConfigBalanceModal.vue';
 import OvertimeSection from './leave/components/OvertimeSection.vue';
 import BasePagination from '@/components/BasePagination.vue';
-import { CalendarOff, CheckCircle2, Clock, Plus, Search, Sliders } from 'lucide-vue-next';
+import { CalendarOff, CheckCircle2, Clock, Plus, Search } from 'lucide-vue-next';
 
 const authStore = useAuthStore();
+const settingsStore = useCompanySettingsStore();
 const toastStore = useToastStore();
 const { t } = useI18n();
 
@@ -180,40 +181,6 @@ const handleCreateRequest = async () => {
   }
 };
 
-// Quota adjustment modal (Admin / HRManager only)
-const showQuotaModal = ref(false);
-const quotaLoading = ref(false);
-const quotaForm = reactive<UpdateLeaveBalanceDto>({
-  employeeId: '',
-  year: new Date().getFullYear(),
-  totalLeaveDays: 12,
-});
-
-const openQuotaModal = async () => {
-  if (employees.value.length === 0) await loadEmployees();
-  quotaForm.employeeId = employees.value[0]?.id || '';
-  quotaForm.year = new Date().getFullYear();
-  quotaForm.totalLeaveDays = 12;
-  showQuotaModal.value = true;
-};
-
-const handleUpdateQuota = async () => {
-  quotaLoading.value = true;
-  try {
-    const res = await leaveApi.updateTotalDays(quotaForm);
-    if (res.isSuccess) {
-      toastStore.success(t('t_quota_updated'));
-      showQuotaModal.value = false;
-      loadMyBalance();
-    }
-  } catch (error: any) {
-    const msg = error.response?.data?.message || t('e_save_failed');
-    toastStore.error(msg);
-  } finally {
-    quotaLoading.value = false;
-  }
-};
-
 let searchTimeout: ReturnType<typeof setTimeout> | null = null;
 watch(search, () => {
   if (searchTimeout) clearTimeout(searchTimeout);
@@ -252,14 +219,9 @@ onMounted(() => {
       </div>
 
       <div class="flex items-center gap-2.5">
-        <button
-          v-if="authStore.isAdmin || authStore.isHRManager"
-          @click="openQuotaModal"
-          class="inline-flex items-center gap-2 px-3.5 py-2 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 rounded-xl text-xs sm:text-sm font-semibold shadow-2xs transition-colors"
-        >
-          <Sliders class="w-4 h-4 text-slate-500" />
-          {{ t('b_adjust_quota') }}
-        </button>
+        <span class="hidden sm:inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-indigo-50 border border-indigo-100 text-xs font-semibold text-indigo-700">
+          {{ t('l_monthly_leave_limit_note') }}: {{ settingsStore.settings.monthlyPaidLeaveDays }} {{ t('l_days_per_month_unit') }}
+        </span>
 
         <button
           @click="openCreateModal"
@@ -304,7 +266,7 @@ onMounted(() => {
         </button>
 
         <button
-          v-if="authStore.canManagePayroll || authStore.canManageHR"
+          v-if="authStore.canApproveRequests"
           @click="activeTab = 'all'"
           :class="[
             'flex items-center gap-2 px-3.5 py-1.5 rounded-lg transition-all',
@@ -312,7 +274,7 @@ onMounted(() => {
           ]"
         >
           <CalendarOff class="w-4 h-4" />
-          {{ t('l_tab_all_leaves') }}
+          {{ authStore.canManageHR ? t('l_tab_all_leaves') : t('l_tab_dept_leaves') }}
         </button>
       </div>
 
@@ -356,14 +318,6 @@ onMounted(() => {
       :employees="employees"
       :loading="createLoading"
       @submit="handleCreateRequest"
-    />
-
-    <LeaveConfigBalanceModal
-      v-model="showQuotaModal"
-      :quota-form="quotaForm"
-      :employees="employees"
-      :loading="quotaLoading"
-      @submit="handleUpdateQuota"
     />
   </div>
 </template>

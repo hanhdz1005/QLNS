@@ -94,13 +94,17 @@ namespace QLNS.Core.Common
         }
 
         /// <summary>
-        /// Tính giờ công hành chính chuẩn (tối đa 8.0h/ngày trong khung 08:00-12:00 & 13:00-17:30)
-        /// và chỉ cộng đúng số giờ OT đã đăng ký & được phê duyệt (approvedOtHours).
+        /// Tính giờ công hành chính theo ca làm việc & số phút ân hạn chấm công của công ty,
+        /// cộng thêm đúng số giờ OT đã đăng ký & được phê duyệt.
         /// </summary>
         public static (decimal RegularHours, decimal OvertimeHours, decimal TotalHours) CalculateDailyWorkingHours(
             TimeSpan? firstCheckIn,
             TimeSpan? lastCheckOut,
-            decimal approvedOtHours)
+            decimal approvedOtHours,
+            TimeSpan? shiftStart = null,
+            TimeSpan? shiftEnd = null,
+            int lateGraceMinutes = 15,
+            int breakMinutes = 60)
         {
             var validOt = Math.Round(Math.Max(0m, approvedOtHours), 2);
 
@@ -109,38 +113,41 @@ namespace QLNS.Core.Common
                 return (0m, validOt, validOt);
             }
 
+            var sStart = shiftStart ?? new TimeSpan(8, 30, 0);
+            var sEnd = shiftEnd ?? new TimeSpan(17, 30, 0);
+            if (sEnd <= sStart)
+            {
+                sStart = new TimeSpan(8, 30, 0);
+                sEnd = new TimeSpan(17, 30, 0);
+            }
+
             var inTime = firstCheckIn.Value;
             var outTime = lastCheckOut.Value;
+            var graceDeadline = sStart.Add(TimeSpan.FromMinutes(Math.Max(0, lateGraceMinutes)));
 
-            // Ân hạn đi làm buổi sáng đến 08:30 vẫn tính mốc bắt đầu hành chính từ 08:00
-            var effectiveIn = inTime <= new TimeSpan(8, 30, 0) && outTime >= new TimeSpan(9, 0, 0)
-                ? new TimeSpan(8, 0, 0)
-                : inTime;
+            // Nếu check-in nằm trong khoảng ân hạn sau giờ bắt đầu ca -> tính đúng từ giờ bắt đầu ca
+            var effectiveIn = inTime <= graceDeadline ? sStart : inTime;
+            var clampedIn = effectiveIn > sStart ? effectiveIn : sStart;
+            var clampedOut = outTime < sEnd ? outTime : sEnd;
 
-            // Ca sáng: 08:00 - 12:00
-            var morningStart = new TimeSpan(8, 0, 0);
-            var morningEnd = new TimeSpan(12, 0, 0);
-            var mIn = effectiveIn > morningStart ? effectiveIn : morningStart;
-            var mOut = outTime < morningEnd ? outTime : morningEnd;
-            var morningHours = mOut > mIn ? (decimal)(mOut - mIn).TotalHours : 0m;
+            decimal regularHours = 0m;
+            if (clampedOut > clampedIn)
+            {
+                var rawMinutes = (clampedOut - clampedIn).TotalMinutes;
+                var breakDeduction = rawMinutes > 300 ? Math.Max(0, breakMinutes) : 0;
+                var netMinutes = Math.Max(0, rawMinutes - breakDeduction);
+                var maxShiftHours = Math.Max(1.0m, Math.Round((decimal)((sEnd - sStart).TotalMinutes - Math.Max(0, breakMinutes)) / 60m, 2));
+                regularHours = Math.Min(maxShiftHours, Math.Round((decimal)(netMinutes / 60.0), 2));
+            }
 
-            // Ca chiều: 13:00 - 17:30
-            var afternoonStart = new TimeSpan(13, 0, 0);
-            var afternoonEnd = new TimeSpan(17, 30, 0);
-            var aIn = effectiveIn > afternoonStart ? effectiveIn : afternoonStart;
-            var aOut = outTime < afternoonEnd ? outTime : afternoonEnd;
-            var afternoonHours = aOut > aIn ? (decimal)(aOut - aIn).TotalHours : 0m;
-
-            var regularHours = Math.Min(8.0m, Math.Round(morningHours + afternoonHours, 2));
             var totalHours = Math.Round(regularHours + validOt, 2);
-
             return (regularHours, validOt, totalHours);
         }
 
         /// <summary>
         /// Phân tích dữ liệu chấm công: số ngày công hành chính thực tế, giờ OT đã duyệt và tiền OT (chỉ tính tiền cho đơn Paid).
         /// </summary>
-        public static (decimal ActualWorkDays, decimal OtHours, decimal OtPay) CalculateAttendanceDetails(
+        public static (decimal ActualWorkDays, decimal OtHours, decimal OtPay, decimal NonTaxableOtPay) CalculateAttendanceDetails(
             IEnumerable<Attendance> attendances,
             decimal baseSalary,
             int standardWorkingDays,
@@ -203,16 +210,22 @@ namespace QLNS.Core.Common
                 {
                     totalOtHours = approvedList.Sum(o => o.RegisteredHours);
                 }
+
+                var paidList = approvedList.Where(o => o.CompensationType == OvertimeCompensationType.Paid).ToList();
                 var paidOtAmount = includeOvertimePay
-                    ? approvedList
-                        .Where(o => o.CompensationType == OvertimeCompensationType.Paid)
-                        .Sum(o => o.RegisteredHours * hourlyRate * (o.Multiplier > 0 ? o.Multiplier : 1.5m))
+                    ? paidList.Sum(o => o.RegisteredHours * hourlyRate * (o.Multiplier > 0 ? o.Multiplier : 1.0m))
                     : 0m;
-                return (actualWorkDays, totalOtHours, Math.Round(paidOtAmount, 0));
+
+                // Phần tiền OT vượt trên mức 100% (1.0x) được miễn thuế TNCN theo quy định
+                var nonTaxableOtAmount = includeOvertimePay
+                    ? paidList.Sum(o => o.RegisteredHours * hourlyRate * Math.Max(0m, (o.Multiplier > 0 ? o.Multiplier : 1.0m) - 1.0m))
+                    : 0m;
+
+                return (actualWorkDays, totalOtHours, Math.Round(paidOtAmount, 0), Math.Round(nonTaxableOtAmount, 0));
             }
 
-            var otPay = includeOvertimePay ? Math.Round(totalOtHours * hourlyRate * 1.5m, 0) : 0m;
-            return (actualWorkDays, totalOtHours, otPay);
+            var otPay = includeOvertimePay ? Math.Round(totalOtHours * hourlyRate * 1.0m, 0) : 0m;
+            return (actualWorkDays, totalOtHours, otPay, 0m);
         }
 
         /// <summary>
@@ -309,7 +322,8 @@ namespace QLNS.Core.Common
             decimal totalPenalty,
             bool calculateAttendance = true,
             bool includeInsurance = true,
-            bool includeTax = true)
+            bool includeTax = true,
+            decimal? nonTaxableOtPay = null)
         {
             var totalPaidDays = actualWorkDays + paidLeaveDays;
 
@@ -324,7 +338,7 @@ namespace QLNS.Core.Common
                 actualBasicSalary = baseSalary;
             }
 
-            // Tổng thu nhập trước thuế (Gross) = Lương cơ bản theo công + Phụ cấp + Thưởng + Tiền làm thêm giờ
+            // Tổng thu nhập dự kiến trước thuế (Gross) = Lương cơ bản theo công + Phụ cấp + Thưởng + Tiền làm thêm giờ
             var grossSalary = actualBasicSalary + allowance + totalBonus + overtimePay;
 
             // Bảo hiểm 10.5% trên lương cơ bản
@@ -333,8 +347,8 @@ namespace QLNS.Core.Common
             // Thuế TNCN
             // Phụ cấp ăn trưa miễn thuế tối đa 730,000 VND nếu có phụ cấp
             var nonTaxableAllowance = Math.Min(allowance, 730000m);
-            // Phần chênh lệch lương làm thêm giờ (1.5x - 1.0x = 0.5x) được miễn thuế theo Luật Thuế TNCN
-            var nonTaxableOt = overtimeHours > 0 ? Math.Round(overtimePay / 3.0m, 0) : 0m;
+            // Phần chênh lệch OT vượt 100% được miễn thuế theo Luật Thuế TNCN
+            var nonTaxableOt = nonTaxableOtPay ?? (overtimeHours > 0 ? Math.Round(overtimePay / 3.0m, 0) : 0m);
 
             var (taxableIncome, tax) = CalculatePersonalIncomeTax(
                 grossSalary,

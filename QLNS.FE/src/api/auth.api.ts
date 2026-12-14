@@ -5,6 +5,7 @@ import type {
   RegisterDto,
   TokenDto,
   GetCurrentUserDto,
+  ChangePasswordDto,
 } from '@/types';
 
 export const authApi = {
@@ -25,6 +26,11 @@ export const authApi = {
 
   refreshToken: async (accessToken: string, refreshToken: string) => {
     const res = await apiClient.post('/Auth/refresh', { accessToken, refreshToken });
+    return res.data;
+  },
+
+  changePassword: async (dto: ChangePasswordDto): Promise<ApiResponse<boolean>> => {
+    const res = await apiClient.post<ApiResponse<boolean>>('/Auth/change-password', dto);
     return res.data;
   },
 };

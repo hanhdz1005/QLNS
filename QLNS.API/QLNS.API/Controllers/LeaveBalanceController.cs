@@ -43,8 +43,8 @@ namespace QLNS.API.Controllers
             }
         }
 
-        // Endpoint tra cứu phép năm của nhân viên theo Id (HR / Kế toán)
-        [Authorize(Roles = QLNS.Core.Common.RoleConstants.AdminOrAccountant)]
+        // Endpoint tra cứu phép năm của nhân viên theo Id (Admin / HR)
+        [Authorize(Roles = QLNS.Core.Common.RoleConstants.AdminOrHR)]
         [HttpGet("employee/{employeeId}")]
         public async Task<ActionResult> GetByEmployeeId(Guid employeeId, [FromQuery] int? year = null)
         {
@@ -60,8 +60,8 @@ namespace QLNS.API.Controllers
             }
         }
 
-        // Điều chỉnh tổng số ngày phép năm cho nhân viên (Admin)
-        [Authorize(Roles = "Admin")]
+        // Điều chỉnh tổng số ngày phép năm cho nhân viên (Admin / HR)
+        [Authorize(Roles = QLNS.Core.Common.RoleConstants.AdminOrHR)]
         [HttpPut("update-total")]
         public async Task<ActionResult> UpdateTotalDays([FromBody] UpdateLeaveBalanceDto dto)
         {

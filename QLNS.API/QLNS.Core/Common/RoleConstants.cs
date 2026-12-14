@@ -2,31 +2,46 @@ namespace QLNS.Core.Common
 {
     public static class RoleConstants
     {
+        // 4 nhánh vai trò chính
+        public const string BranchAdmin = "Admin";
+        public const string BranchHR = "HR";
+        public const string BranchDepartmentManager = "DepartmentManager";
+        public const string BranchEmployee = "Employee";
+
+        // Các tên Role hệ thống cốt lõi
         public const string Admin = "Admin";
-        public const string HRManager = "HRManager";
-        public const string HRStaff = "HRStaff";
-        public const string Accountant = "Accountant";
+        public const string HR = "HR";
         public const string DepartmentManager = "DepartmentManager";
         public const string Employee = "Employee";
 
-        // Nhóm quyền tổng hợp theo 6 tầng doanh nghiệp
-        public const string AdminOrHRManager = "Admin, HRManager";
-        public const string AdminOrHR = "Admin, HRManager, HRStaff";
-        public const string AdminOrAccountant = "Admin, HRManager, HRStaff, Accountant";
-        public const string PayrollRoles = "Admin, HRManager, Accountant";
-        public const string LifecycleViewAllRoles = "Admin, HRManager, HRStaff, DepartmentManager";
-        public const string ApproverRoles = "Admin, HRManager, DepartmentManager";
-        public const string AttendanceViewAllRoles = "Admin, HRManager, HRStaff, Accountant, DepartmentManager";
-        public const string AllRoles = "Admin, HRManager, HRStaff, Accountant, DepartmentManager, Employee";
+        // Nhóm quyền tổng hợp theo 3 nhánh (Custom roles kế thừa claim nhánh cha trong JWT)
+        public const string AdminOrHR = "Admin, HR";
+        public const string ApproverRoles = "Admin, HR, DepartmentManager";
+        public const string AttendanceViewAllRoles = "Admin, HR";
+        public const string AllRoles = "Admin, HR, DepartmentManager, Employee";
 
-        public static readonly string[] CoreRoles =
+        // 4 role mặc định của hệ thống tuyệt đối không thể chỉnh sửa hay xóa
+        public static readonly string[] MandatoryRoles =
         {
             Admin,
-            HRManager,
-            HRStaff,
-            Accountant,
+            HR,
             DepartmentManager,
             Employee
+        };
+
+        // Các nhánh cho phép Admin & HR tùy biến thêm/sửa/xóa role mới
+        public static readonly string[] CustomizableBranches =
+        {
+            BranchDepartmentManager,
+            BranchEmployee
+        };
+
+        public static readonly string[] AllBranches =
+        {
+            BranchAdmin,
+            BranchHR,
+            BranchDepartmentManager,
+            BranchEmployee
         };
     }
 }

@@ -11,6 +11,7 @@ export enum OvertimeType {
   Weekday = 'Weekday',
   Weekend = 'Weekend',
   Holiday = 'Holiday',
+  Custom = 'Custom',
 }
 
 export enum OvertimeCompensationType {
@@ -50,6 +51,7 @@ export interface AddOvertimeRequestDto {
   endTime?: string | null;
   registeredHours: number;
   otType?: OvertimeType | string | number;
+  multiplier?: number;
   compensationType?: OvertimeCompensationType | string | number;
   reason: string;
 }
@@ -60,6 +62,7 @@ export interface ReviewOvertimeRequestDto {
   approvedHours?: number;
   compensationType?: OvertimeCompensationType | string | number;
   otType?: OvertimeType | string | number;
+  multiplier?: number;
   approverNote?: string;
 }
 

@@ -45,6 +45,10 @@ namespace QLNS.Core.Dto
         public decimal RegisteredHours { get; set; }
 
         public OvertimeType? OtType { get; set; }
+
+        [Range(0.5, 5.0)]
+        public decimal? Multiplier { get; set; }
+
         public OvertimeCompensationType? CompensationType { get; set; }
 
         [Required]
@@ -57,6 +61,10 @@ namespace QLNS.Core.Dto
         public decimal? ApprovedHours { get; set; }
         public OvertimeCompensationType? CompensationType { get; set; }
         public OvertimeType? OtType { get; set; }
+
+        [Range(0.5, 5.0)]
+        public decimal? Multiplier { get; set; }
+
         public string? ApproverNote { get; set; }
     }
 

@@ -7,6 +7,7 @@ using QLNSCore.Entities;
 using System;
 using System.Collections.Generic;
 using System.IdentityModel.Tokens.Jwt;
+using System.Linq;
 using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text;
@@ -18,9 +19,9 @@ namespace QLNS.Infrastructure.Respository
         private readonly IConfiguration _config;
         private readonly SymmetricSecurityKey _key;
         private readonly UserManager<AppUser> _userManager;
-        private readonly RoleManager<IdentityRole> _roleManager;
+        private readonly RoleManager<AppRole> _roleManager;
 
-        public TokenRepository(IConfiguration config, UserManager<AppUser> userManager, RoleManager<IdentityRole> roleManager)
+        public TokenRepository(IConfiguration config, UserManager<AppUser> userManager, RoleManager<AppRole> roleManager)
         {
             _config = config;
             _roleManager = roleManager;
@@ -33,7 +34,15 @@ namespace QLNS.Infrastructure.Respository
 
         public string CreateToken(AppUser appUser)
         {
-            var role = QLNS.Infrastructure.Data.Config.IdentitySeed.NormalizeRoleName(appUser.Role);
+            var rawRole = string.IsNullOrWhiteSpace(appUser.Role)
+                ? RoleConstants.Employee
+                : appUser.Role.Trim();
+
+            var appRole = _roleManager.FindByNameAsync(rawRole).GetAwaiter().GetResult();
+            var roleName = appRole?.Name ?? QLNS.Infrastructure.Data.Config.IdentitySeed.NormalizeRoleName(rawRole);
+            var branch = appRole != null && !string.IsNullOrWhiteSpace(appRole.Branch)
+                ? appRole.Branch
+                : QLNS.Infrastructure.Data.Config.IdentitySeed.ResolveDefaultBranch(roleName);
 
             var creds = new SigningCredentials(_key, SecurityAlgorithms.HmacSha256);
             var claims = new List<Claim>
@@ -41,9 +50,16 @@ namespace QLNS.Infrastructure.Respository
                 new Claim(JwtRegisteredClaimNames.Email, appUser.Email ?? string.Empty),
                 new Claim(JwtRegisteredClaimNames.PreferredUsername, appUser.UserName ?? string.Empty),
                 new Claim(JwtRegisteredClaimNames.GivenName, appUser.DisplayName ?? string.Empty),
-                new Claim(ClaimTypes.Role, role),
+                new Claim(ClaimTypes.Role, roleName),
+                new Claim("role_branch", branch),
                 new Claim(ClaimTypes.NameIdentifier, appUser.Id)
             };
+
+            // Kế thừa quyền theo nhánh cho Custom Roles (VD: Trưởng phòng IT -> kế thừa DepartmentManager)
+            if (!string.Equals(roleName, branch, StringComparison.OrdinalIgnoreCase))
+            {
+                claims.Add(new Claim(ClaimTypes.Role, branch));
+            }
 
             var tokenDescriptor = new SecurityTokenDescriptor
             {

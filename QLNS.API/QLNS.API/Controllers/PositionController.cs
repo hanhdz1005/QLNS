@@ -34,7 +34,7 @@ namespace QLNS.API.Controllers
             return Ok(Result<ListItems<PositionDto>>.Success(data));
         }
 
-        [Authorize(Roles = RoleConstants.AdminOrAccountant)]
+        [Authorize(Roles = RoleConstants.AdminOrHR)]
         [HttpGet("filter")]
         public async Task<ActionResult> GetFilter(
             [FromQuery] int pageIndex = 1,
@@ -45,7 +45,7 @@ namespace QLNS.API.Controllers
             return Ok(Result<PagedResult<PositionDto>>.Success(data));
         }
 
-        [Authorize(Roles = RoleConstants.AdminOrAccountant)]
+        [Authorize(Roles = RoleConstants.AdminOrHR)]
         [HttpGet("{id}")]
         public async Task<ActionResult> GetById(Guid id)
         {
@@ -60,7 +60,7 @@ namespace QLNS.API.Controllers
             }
         }
 
-        [Authorize(Roles = RoleConstants.Admin)]
+        [Authorize(Roles = RoleConstants.AdminOrHR)]
         [HttpPost]
         public async Task<ActionResult> Add(AddPositionDto dto)
         {
@@ -79,7 +79,7 @@ namespace QLNS.API.Controllers
             }
         }
 
-        [Authorize(Roles = RoleConstants.Admin)]
+        [Authorize(Roles = RoleConstants.AdminOrHR)]
         [HttpPut("{id}")]
         public async Task<ActionResult> Update(Guid id, AddPositionDto dto)
         {
@@ -92,9 +92,13 @@ namespace QLNS.API.Controllers
             {
                 return NotFound(Result<string>.Failure(ex.Message));
             }
+            catch (InvalidOperationException ex)
+            {
+                return BadRequest(Result<string>.Failure(ex.Message));
+            }
         }
 
-        [Authorize(Roles = RoleConstants.Admin)]
+        [Authorize(Roles = RoleConstants.AdminOrHR)]
         [HttpDelete("{id}")]
         public async Task<ActionResult> Delete(Guid id)
         {
@@ -106,6 +110,10 @@ namespace QLNS.API.Controllers
             catch (KeyNotFoundException ex)
             {
                 return NotFound(Result<string>.Failure(ex.Message));
+            }
+            catch (InvalidOperationException ex)
+            {
+                return BadRequest(Result<string>.Failure(ex.Message));
             }
         }
     }

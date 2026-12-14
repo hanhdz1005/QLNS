@@ -78,6 +78,11 @@ namespace QLNS.Infrastructure.Data.Config
                    .WithMany(a => a.Subordinates)
                    .HasForeignKey(a => a.ManagerId)
                    .OnDelete(DeleteBehavior.Restrict);
+
+            builder.HasOne(a => a.WorkShift)
+                   .WithMany(w => w.Employees)
+                   .HasForeignKey(a => a.WorkShiftId)
+                   .OnDelete(DeleteBehavior.SetNull);
         }
     }
 }

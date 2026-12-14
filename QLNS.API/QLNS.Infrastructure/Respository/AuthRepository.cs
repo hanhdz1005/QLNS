@@ -12,12 +12,12 @@ namespace QLNS.Infrastructure.Respository
     public class AuthRepository : IAuthRepository
     {
         private readonly UserManager<AppUser> _userManager;
-        private readonly RoleManager<IdentityRole> _roleManager;
+        private readonly RoleManager<AppRole> _roleManager;
         private readonly ITokenRepository _tokenRepository;
 
         public AuthRepository(
             UserManager<AppUser> userManager,
-            RoleManager<IdentityRole> roleManager,
+            RoleManager<AppRole> roleManager,
             ITokenRepository tokenRepository)
         {
             _userManager = userManager;
@@ -53,7 +53,12 @@ namespace QLNS.Infrastructure.Respository
 
             if (!await _roleManager.RoleExistsAsync(QLNS.Core.Common.RoleConstants.Employee))
             {
-                await _roleManager.CreateAsync(new IdentityRole(QLNS.Core.Common.RoleConstants.Employee));
+                await _roleManager.CreateAsync(new AppRole(QLNS.Core.Common.RoleConstants.Employee)
+                {
+                    Branch = QLNS.Core.Common.RoleConstants.BranchEmployee,
+                    DisplayName = "Nhân viên",
+                    IsSystemRequired = false
+                });
             }
             await _userManager.AddToRoleAsync(user, QLNS.Core.Common.RoleConstants.Employee);
 

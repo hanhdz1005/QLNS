@@ -57,13 +57,13 @@ namespace QLNS.Infrastructure
             services.AddScoped<IContractService, ContractService>();
             services.AddScoped<ILeaveBalanceService, LeaveBalanceService>();
             services.AddScoped<IOvertimeService, OvertimeService>();
-            services.AddScoped<ILifecycleService, LifecycleService>();
-            services.AddIdentity<AppUser, IdentityRole>()
+            services.AddScoped<ICompanySettingService, CompanySettingService>();
+            services.AddIdentity<AppUser, AppRole>()
                 .AddEntityFrameworkStores<AppDbContext>()
                 .AddDefaultTokenProviders();
             services.AddMemoryCache();
             services.AddScoped<UserManager<AppUser>>();
-            services.AddScoped<RoleManager<IdentityRole>>();
+            services.AddScoped<RoleManager<AppRole>>();
             services.AddScoped<ITokenRepository, TokenRepository>();
             services.AddScoped<IAuthRepository, AuthRepository>();
             services.AddAuthentication(opt =>
@@ -164,10 +164,11 @@ namespace QLNS.Infrastructure
                 .GetRequiredService<UserManager<AppUser>>();
 
             var roleManager = scope.ServiceProvider
-                .GetRequiredService<RoleManager<IdentityRole>>();
+                .GetRequiredService<RoleManager<AppRole>>();
 
             await IdentitySeed.EnsureExtendedSchemaAsync(dbContext);
             await IdentitySeed.SeedAdminAsync(userManager, roleManager);
+            await AdminEmployeeSeed.EnsureAdminEmployeeAsync(dbContext);
         }
     }
 }

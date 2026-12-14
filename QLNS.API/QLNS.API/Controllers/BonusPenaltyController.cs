@@ -10,7 +10,7 @@ using System.Threading.Tasks;
 
 namespace QLNS.API.Controllers
 {
-    [Authorize(Roles = RoleConstants.AdminOrAccountant)]
+    [Authorize(Roles = RoleConstants.AdminOrHR)]
     [Route("api/[controller]")]
     [ApiController]
     public class BonusPenaltyController : ControllerBase

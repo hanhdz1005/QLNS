@@ -15,5 +15,7 @@ namespace QLNS.Core.Interfaces
         IContractRepository ContractRepository { get; }
         ILeaveBalanceRepository LeaveBalanceRepository { get; }
         IOvertimeRequestRepository OvertimeRequestRepository { get; }
+        IGenericRepository<QLNSCore.Entities.CompanySetting> CompanySettingRepository { get; }
+        IGenericRepository<QLNSCore.Entities.WorkShift> WorkShiftRepository { get; }
     }
 }

@@ -1,13 +1,11 @@
 import { createRouter, createWebHistory } from 'vue-router';
 import AppLayout from '@/layouts/AppLayout.vue';
 import LoginView from '@/views/LoginView.vue';
-import { normalizeAppRole, type AppRole } from '@/stores/auth';
+import { normalizeAppRole, resolveRoleBranch, type AppRole } from '@/stores/auth';
 
 const allRoles: AppRole[] = [
   'Admin',
-  'HRManager',
-  'HRStaff',
-  'Accountant',
+  'HR',
   'DepartmentManager',
   'Employee',
 ];
@@ -36,30 +34,21 @@ const router = createRouter({
           },
         },
         {
-          path: 'lifecycle',
-          name: 'lifecycle',
-          component: () => import('@/views/EmployeeLifecycleView.vue'),
-          meta: {
-            roles: allRoles,
-            title: 'Vòng đời Nhân sự',
-          },
-        },
-        {
-          path: 'lifecycle/:id',
-          name: 'lifecycle-detail',
-          component: () => import('@/views/EmployeeLifecycleDetailView.vue'),
-          meta: {
-            roles: ['Admin', 'HRManager', 'HRStaff', 'DepartmentManager'] as AppRole[],
-            title: 'Chi tiết Vòng đời Nhân sự',
-          },
-        },
-        {
           path: 'employees',
           name: 'employees',
           component: () => import('@/views/EmployeeView.vue'),
           meta: {
-            roles: ['Admin', 'HRManager', 'HRStaff', 'Accountant', 'DepartmentManager'] as AppRole[],
+            roles: ['Admin', 'HR'] as AppRole[],
             title: 'Quản lý Nhân sự',
+          },
+        },
+        {
+          path: 'employees/:id',
+          name: 'employee-detail',
+          component: () => import('@/views/EmployeeDetailView.vue'),
+          meta: {
+            roles: ['Admin', 'HR'] as AppRole[],
+            title: 'Chi tiết Hồ sơ Nhân sự',
           },
         },
         {
@@ -67,7 +56,7 @@ const router = createRouter({
           name: 'departments',
           component: () => import('@/views/DepartmentView.vue'),
           meta: {
-            roles: ['Admin', 'HRManager', 'HRStaff', 'Accountant'] as AppRole[],
+            roles: ['Admin', 'HR'] as AppRole[],
             title: 'Quản lý Phòng ban',
           },
         },
@@ -76,7 +65,7 @@ const router = createRouter({
           name: 'positions',
           component: () => import('@/views/PositionView.vue'),
           meta: {
-            roles: ['Admin', 'HRManager', 'HRStaff', 'Accountant'] as AppRole[],
+            roles: ['Admin', 'HR'] as AppRole[],
             title: 'Quản lý Chức vụ',
           },
         },
@@ -85,7 +74,7 @@ const router = createRouter({
           name: 'contracts',
           component: () => import('@/views/ContractView.vue'),
           meta: {
-            roles: ['Admin', 'HRManager', 'HRStaff', 'Accountant'] as AppRole[],
+            roles: ['Admin', 'HR'] as AppRole[],
             title: 'Hợp đồng Lao động',
           },
         },
@@ -113,7 +102,7 @@ const router = createRouter({
           component: () => import('@/views/PayrollView.vue'),
           meta: {
             roles: allRoles,
-            title: 'Bảng tính lương & Phiếu lương',
+            title: 'Tính lương dự kiến',
           },
         },
         {
@@ -121,7 +110,7 @@ const router = createRouter({
           name: 'salaries',
           component: () => import('@/views/SalaryStructureView.vue'),
           meta: {
-            roles: ['Admin', 'HRManager', 'Accountant'] as AppRole[],
+            roles: ['Admin', 'HR'] as AppRole[],
             title: 'Mức lương cơ sở',
           },
         },
@@ -130,7 +119,7 @@ const router = createRouter({
           name: 'bonus-penalty',
           component: () => import('@/views/BonusPenaltyView.vue'),
           meta: {
-            roles: ['Admin', 'HRManager', 'HRStaff', 'Accountant'] as AppRole[],
+            roles: ['Admin', 'HR'] as AppRole[],
             title: 'Khen thưởng & Kỷ luật',
           },
         },
@@ -139,7 +128,7 @@ const router = createRouter({
           name: 'reports',
           component: () => import('@/views/ReportView.vue'),
           meta: {
-            roles: ['Admin', 'HRManager', 'HRStaff', 'Accountant', 'DepartmentManager'] as AppRole[],
+            roles: ['Admin', 'HR'] as AppRole[],
             title: 'Báo cáo & Thống kê',
           },
         },
@@ -148,7 +137,7 @@ const router = createRouter({
           name: 'roles',
           component: () => import('@/views/RoleView.vue'),
           meta: {
-            roles: ['Admin'] as AppRole[],
+            roles: ['Admin', 'HR'] as AppRole[],
             title: 'Phân quyền & Tài khoản',
           },
         },
@@ -196,8 +185,9 @@ router.beforeEach((to, _from, next) => {
 
   const allowedRoles = to.meta.roles as AppRole[] | undefined;
   if (allowedRoles && allowedRoles.length > 0) {
-    const currentRole = normalizeAppRole(user?.role);
-    if (!allowedRoles.includes(currentRole)) {
+    const currentRole = normalizeAppRole(user?.role, user?.roleBranch);
+    const currentBranch = resolveRoleBranch(user?.role, user?.roleBranch) as AppRole;
+    if (!allowedRoles.includes(currentRole) && !allowedRoles.includes(currentBranch)) {
       return next('/');
     }
   }

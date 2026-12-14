@@ -13,11 +13,13 @@ namespace QLNS.Core.Services
     {
         private readonly IUnitOfWork _uow;
         private readonly IMapper _mapper;
+        private readonly ICompanySettingService _settingService;
 
-        public LeaveBalanceService(IUnitOfWork uow, IMapper mapper)
+        public LeaveBalanceService(IUnitOfWork uow, IMapper mapper, ICompanySettingService settingService)
         {
             _uow = uow;
             _mapper = mapper;
+            _settingService = settingService;
         }
 
         public async Task<LeaveBalanceDto> GetByEmployeeAndYearAsync(Guid employeeId, int year)
@@ -70,6 +72,9 @@ namespace QLNS.Core.Services
 
         private async Task<LeaveBalance> GetOrCreateAsync(Employee employee, int year)
         {
+            var setting = await _settingService.GetRawSettingsAsync();
+            var configuredAnnualDays = Math.Round(setting.MonthlyPaidLeaveDays * 12m, 2);
+
             var balance = await _uow.LeaveBalanceRepository.GetByEmployeeAndYearAsync(employee.Id, year);
             if (balance != null)
                 return balance;
@@ -80,9 +85,9 @@ namespace QLNS.Core.Services
                 EmployeeId = employee.Id,
                 EmployeeName = employee.FullName,
                 Year = year,
-                TotalLeaveDays = 12m,
+                TotalLeaveDays = configuredAnnualDays,
                 UsedLeaveDays = 0m,
-                RemainingLeaveDays = 12m
+                RemainingLeaveDays = configuredAnnualDays
             };
 
             await _uow.LeaveBalanceRepository.AddAsync(balance);

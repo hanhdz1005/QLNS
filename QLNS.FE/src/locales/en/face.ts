@@ -9,7 +9,6 @@ export const face = {
   b_confirm_register_face: 'Save Face to System',
   b_update_face: 'Update Face Data',
   b_open_face_scanner: 'Real-Time Face Scanner',
-  b_simulate_camera_error: 'Simulate Camera Error',
   b_scan_next_now: 'Scan Next Immediately',
   b_toggle_auto_scan: 'Real-time Auto-Scan Mode',
 
@@ -29,14 +28,21 @@ export const face = {
   l_camera_not_connected_desc:
     'Click Start Camera below so the system can automatically recognize your face without manual capture.',
   l_face_analyzing: 'Face locked at 100% — Automatically verifying against Database...',
+  l_face_loading_models: 'Loading AI face recognition models...',
   l_face_locking_progress: 'Auto-scanning & locking stable face target',
   l_face_cooldown_active: 'Attendance recorded! Next auto-scan resumes in',
   l_face_detected_valid: 'Automatically extracted 128 facial recognition features',
   l_similarity_score: 'DB Match Score',
   l_error_code_label: 'Returned Error Code',
-  l_face_guide_1: 'Look straight at the camera and hold steady for ~1 second.',
-  l_face_guide_2: 'The system scans continuously in real time with no capture button needed.',
-  l_face_guide_3: 'Only First-In and Last-Out scans are counted per day using office hours + approved OT.',
+  l_face_guide_1: 'Look straight into the camera and hold your face steady inside the oval for ~1 second.',
+  l_face_guide_2: 'The system scans and recognizes automatically with no head turns or capture button needed.',
+  l_face_guide_3: 'Photos and phone screens are blocked automatically by screen anti-spoofing protection.',
+  l_liveness_align: 'Step 1/3: Keep your face centered inside the oval',
+  l_liveness_turn_left: 'Step 2/3: Slightly turn your head LEFT',
+  l_liveness_turn_right: 'Step 2/3: Slightly turn your head RIGHT',
+  l_liveness_return_center: 'Step 3/3: Look straight back at the camera',
+  l_liveness_shield_active: 'Screen Anti-Spoofing: Active',
+  l_liveness_spoof_warning: 'Warning: Photo or phone screen detected!',
   l_first_check_in_label: 'First Scan (Check-In)',
   l_last_check_out_label: 'Last Scan (Check-Out)',
   l_regular_hours_label: 'Regular Office Hours',
@@ -53,6 +59,8 @@ export const face = {
   s_face_mismatched: 'Features Mismatch',
   s_auto_scan_on: 'Auto-Scan: ON',
   s_auto_scan_off: 'Auto-Scan: OFF',
+  s_liveness_active: 'Anti-Spoof',
+  s_spoof_blocked: 'Spoof Blocked',
 
   // Toasts
   t_camera_connected: 'Camera started — Real-time automatic face scanning is active!',
@@ -71,9 +79,17 @@ export const face = {
     'Failed to connect to user camera device (Error Code: CAMERA_CONNECT_FAILED).',
   e_face_not_detected:
     'No stable face detected in the scanner frame (Error Code: FACE_NOT_DETECTED).',
+  e_face_multiple_detected:
+    'More than 1 face detected in frame! Please ensure only one person stands before the camera (Error Code: FACE_MULTIPLE_DETECTED).',
   e_face_not_registered:
     'Account has no registered face data in Database (Error Code: FACE_NOT_REGISTERED).',
   e_face_mismatch:
     'Scanned face does not match facial features stored in Database (Error Code: FACE_MISMATCH).',
+  e_employee_not_found:
+    'This account does not have an Employee profile yet to record attendance. Please create an employee record with this email first (Error Code: EMPLOYEE_NOT_FOUND).',
+  e_face_spoof_phone_screen:
+    'Photo or phone screen spoofing detected! Please present your real face directly to the camera (Error Code: FACE_SPOOF_PHONE_SCREEN).',
+  e_face_liveness_failed:
+    'Stable face scan incomplete. Please look straight into the camera frame (Error Code: FACE_LIVENESS_FAILED).',
   e_face_register_failed: 'Failed to register face data to the system.',
 };

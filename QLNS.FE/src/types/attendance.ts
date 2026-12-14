@@ -32,9 +32,26 @@ export type CameraErrorCode =
   | 'CAMERA_IN_USE'
   | 'CAMERA_CONNECT_FAILED';
 
+export type LivenessChallengeType = 'STRAIGHT_SCAN';
+
+export interface FaceLivenessDto {
+  challengeType: LivenessChallengeType;
+  challengePassed: boolean;
+  screenSpoofScore: number;
+  skinRatio: number;
+  moireScore: number;
+  glareRatio: number;
+  bezelScore: number;
+  motionScore: number;
+  backgroundMotionRatio: number;
+  captureDurationMs: number;
+  challengeDescriptor: number[];
+}
+
 export interface FaceRegisterDto {
   capturedImageBase64: string;
   faceDescriptor: number[];
+  liveness?: FaceLivenessDto;
 }
 
 export interface FaceRegisterResultDto {
@@ -45,6 +62,7 @@ export interface FaceRegisterResultDto {
 export interface FaceCheckInDto {
   capturedImageBase64: string;
   capturedFaceDescriptor: number[];
+  liveness?: FaceLivenessDto;
 }
 
 export interface FaceCheckInResultDto {

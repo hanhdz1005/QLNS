@@ -5,7 +5,7 @@ import { status } from './status';
 import { toast } from './toast';
 import { errors } from './errors';
 import { face } from './face';
-import { lifecycle } from './lifecycle';
+import { overtime } from './overtime';
 import { settings } from './settings';
 
 export const vi = {
@@ -16,7 +16,7 @@ export const vi = {
   ...toast,
   ...errors,
   ...face,
-  ...lifecycle,
+  ...overtime,
   ...settings,
 };
 

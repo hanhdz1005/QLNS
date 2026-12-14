@@ -1,0 +1,24 @@
+# Visual Studio / VS Code
+.vs/
+**/.vs/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+
+# .NET Build outputs
+[Bb]in/
+[Oo]bj/
+**/[Bb]in/
+**/[Oo]bj/
+
+# Node / Frontend
+node_modules/
+**/node_modules/
+dist/
+dist-ssr/
+*.local
+.eslintcache
+
+# Runtime uploads (personal face photos / attendance snapshots)
+**/wwwroot/uploads/

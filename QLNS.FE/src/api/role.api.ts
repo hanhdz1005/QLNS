@@ -3,6 +3,8 @@ import type {
   ApiResponse,
   ListItems,
   IdentityRole,
+  CreateRoleDto,
+  UpdateRoleDto,
   UserInfoDto,
   AssignRoleDto,
   AssignClaimDto,
@@ -14,20 +16,18 @@ export const roleApi = {
     return res.data;
   },
 
-  createRole: async (roleName: string): Promise<ApiResponse<IdentityRole>> => {
-    const res = await apiClient.post<ApiResponse<IdentityRole>>('/Role', JSON.stringify(roleName), {
-      headers: { 'Content-Type': 'application/json' },
-    });
+  createRole: async (dto: CreateRoleDto): Promise<ApiResponse<IdentityRole>> => {
+    const res = await apiClient.post<ApiResponse<IdentityRole>>('/Role', dto);
+    return res.data;
+  },
+
+  updateRole: async (id: string, dto: UpdateRoleDto): Promise<ApiResponse<boolean>> => {
+    const res = await apiClient.put<ApiResponse<boolean>>(`/Role/${encodeURIComponent(id)}`, dto);
     return res.data;
   },
 
   deleteRole: async (roleName: string): Promise<ApiResponse<boolean>> => {
     const res = await apiClient.delete<ApiResponse<boolean>>(`/Role/${encodeURIComponent(roleName)}`);
-    return res.data;
-  },
-
-  updateRoleById: async (id: string, name: string): Promise<ApiResponse<boolean>> => {
-    const res = await apiClient.put<ApiResponse<boolean>>(`/Role?Id=${id}`, { name });
     return res.data;
   },
 

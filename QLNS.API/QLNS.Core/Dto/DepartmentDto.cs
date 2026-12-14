@@ -15,6 +15,9 @@ namespace QLNS.Core.Dto
         public string Code { get; set; }
         public string Description { get; set; }
         public DateTime CreateDate { get; set; }
+        public Guid? ManagerEmployeeId { get; set; }
+        public string? ManagerEmployeeName { get; set; }
+        public int EmployeeCount { get; set; }
     }
 
     public class AddDepartmentDto
@@ -25,5 +28,7 @@ namespace QLNS.Core.Dto
 
         [StringLength(500, ErrorMessage = "Description cannot exceed 500 characters")]
         public string Description { get; set; }
+
+        public Guid? ManagerEmployeeId { get; set; }
     }
 }

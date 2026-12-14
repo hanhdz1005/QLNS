@@ -23,13 +23,26 @@ namespace QLNS.Core.Services
             _mapper = mapper;
         }
 
+        public static bool IsSystemDefaultPosition(string? positionName)
+        {
+            var normalized = (positionName ?? string.Empty).Trim().ToLowerInvariant();
+            return normalized is "quản trị viên (admin)" or "admin" or "hr";
+        }
+
+        private PositionDto MapWithDefaultFlag(Position entity)
+        {
+            var dto = _mapper.Map<PositionDto>(entity);
+            dto.IsSystemDefault = IsSystemDefaultPosition(entity.PositionName);
+            return dto;
+        }
+
         public async Task<IEnumerable<PositionDto>> GetAllAsync()
         {
             var items = await _uow.PositionRepository
                 .Query()
                 .OrderBy(p => p.PositionName)
                 .ToListAsync();
-            return _mapper.Map<IReadOnlyList<PositionDto>>(items);
+            return items.Select(MapWithDefaultFlag).ToList();
         }
 
         public async Task<PagedResult<PositionDto>> GetFilterAsync(int pageIndex, int pageSize, string? search)
@@ -42,9 +55,15 @@ namespace QLNS.Core.Services
                 query = query.Where(p => p.PositionName.ToLower().Contains(search));
             }
 
-            return await query
+            var paged = await query
                 .OrderBy(p => p.PositionName)
                 .ToPagedResultAsync<Position, PositionDto>(pageIndex, pageSize, _mapper);
+
+            foreach (var item in paged.Items)
+            {
+                item.IsSystemDefault = IsSystemDefaultPosition(item.PositionName);
+            }
+            return paged;
         }
 
         public async Task<PositionDto> GetByIdAsync(Guid id)
@@ -52,19 +71,19 @@ namespace QLNS.Core.Services
             var item = await _uow.PositionRepository.GetAsync(id);
             if (item == null)
                 throw new KeyNotFoundException("Not found position");
-            return _mapper.Map<PositionDto>(item);
+            return MapWithDefaultFlag(item);
         }
 
         public async Task<PositionDto> AddAsync(AddPositionDto dto)
         {
             var exist = await _uow.PositionRepository
-                .CheckAsync(p => p.PositionName.Trim().ToLower() == dto.PositionName.ToLower());
+                .CheckAsync(p => p.PositionName.Trim().ToLower() == dto.PositionName.Trim().ToLower());
             if (exist)
-                throw new InvalidOperationException("Position already exist");
+                throw new InvalidOperationException("Chức vụ này đã tồn tại.");
 
             var entity = _mapper.Map<Position>(dto);
             await _uow.PositionRepository.AddAsync(entity);
-            return _mapper.Map<PositionDto>(entity);
+            return MapWithDefaultFlag(entity);
         }
 
         public async Task<PositionDto> UpdateAsync(Guid id, AddPositionDto dto)
@@ -73,9 +92,12 @@ namespace QLNS.Core.Services
             if (exist == null)
                 throw new KeyNotFoundException("Not found position");
 
+            if (IsSystemDefaultPosition(exist.PositionName))
+                throw new InvalidOperationException("Không thể chỉnh sửa chức vụ mặc định của hệ thống (Admin, HR).");
+
             var entity = _mapper.Map<Position>(dto);
             await _uow.PositionRepository.UpdateAsync(id, entity);
-            return _mapper.Map<PositionDto>(entity);
+            return MapWithDefaultFlag(entity);
         }
 
         public async Task<bool> DeleteAsync(Guid id)
@@ -83,6 +105,10 @@ namespace QLNS.Core.Services
             var exist = await _uow.PositionRepository.GetAsync(id);
             if (exist == null)
                 throw new KeyNotFoundException("Not found position");
+
+            if (IsSystemDefaultPosition(exist.PositionName))
+                throw new InvalidOperationException("Không thể xóa chức vụ mặc định của hệ thống (Admin, HR).");
+
             await _uow.PositionRepository.DeleteAsync(id);
             return true;
         }

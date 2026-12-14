@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, watch } from 'vue';
+import { ref, computed, watch } from 'vue';
 import { useAuthStore } from '@/stores/auth';
 import { useToastStore } from '@/stores/toast';
 import { useI18n } from '@/locales';
@@ -7,6 +7,8 @@ import { useCamera } from '@/composables/useCamera';
 import { useRealtimeFaceScan } from '@/composables/useRealtimeFaceScan';
 import { getFaceErrorLocaleKey, type FaceExtractionResult } from '@/utils/faceAnalyzer';
 import { attendanceApi } from '@/api/attendance.api';
+import type { FaceLivenessDto } from '@/types';
+import FaceLivenessOverlay from './FaceLivenessOverlay.vue';
 import {
   Camera,
   CameraOff,
@@ -43,6 +45,7 @@ const {
 
 const capturedImage = ref('');
 const capturedDescriptor = ref<number[]>([]);
+const capturedLiveness = ref<FaceLivenessDto | undefined>(undefined);
 const captureErrorCode = ref<string | null>(null);
 const saving = ref(false);
 
@@ -58,6 +61,7 @@ const handleSaveFace = async () => {
     const res = await attendanceApi.registerFace({
       capturedImageBase64: capturedImage.value,
       faceDescriptor: capturedDescriptor.value,
+      liveness: capturedLiveness.value,
     });
 
     if (res.isSuccess) {
@@ -70,36 +74,46 @@ const handleSaveFace = async () => {
       return true;
     } else {
       captureErrorCode.value = res.errorCode || 'FACE_REGISTER_FAILED';
-      toastStore.error(res.message || t('e_face_register_failed'));
+      toastStore.error(getErrorMessageByCode(captureErrorCode.value));
       return false;
     }
   } catch (err: unknown) {
     const errData = (err as { response?: { data?: { errorCode?: string; message?: string } } })
       ?.response?.data;
     captureErrorCode.value = errData?.errorCode || 'FACE_REGISTER_FAILED';
-    toastStore.error(errData?.message || t('e_face_register_failed'));
+    toastStore.error(getErrorMessageByCode(captureErrorCode.value));
     return false;
   } finally {
     saving.value = false;
   }
 };
 
-const onFirstFaceLocked = async (extracted: FaceExtractionResult): Promise<boolean> => {
+const onFirstFaceLocked = async (
+  extracted: FaceExtractionResult,
+  liveness: FaceLivenessDto
+): Promise<boolean> => {
   capturedImage.value = extracted.imageBase64;
   capturedDescriptor.value = extracted.descriptor;
+  capturedLiveness.value = liveness;
   return await handleSaveFace();
 };
 
 const {
+  scanState,
   scanProgress,
+  spoofErrorCode,
   startAutoScanLoop,
   stopAutoScanLoop,
   resetProgress,
 } = useRealtimeFaceScan(videoRef, isCameraConnected, onFirstFaceLocked, {
-  requiredStableFrames: 5,
-  intervalMs: 250,
+  requiredStableFrames: 3,
+  intervalMs: 300,
   cooldownTotalSeconds: 4,
 });
+
+const activeErrorCode = computed(
+  () => cameraErrorCode.value || spoofErrorCode.value || captureErrorCode.value
+);
 
 const handleConnectCamera = async () => {
   captureErrorCode.value = null;
@@ -115,6 +129,7 @@ const handleConnectCamera = async () => {
 const handleRetake = async () => {
   capturedImage.value = '';
   capturedDescriptor.value = [];
+  capturedLiveness.value = undefined;
   captureErrorCode.value = null;
   if (!isCameraConnected.value) {
     await handleConnectCamera();
@@ -129,6 +144,7 @@ watch(
     if (val) {
       capturedImage.value = '';
       capturedDescriptor.value = [];
+      capturedLiveness.value = undefined;
       captureErrorCode.value = null;
       await handleConnectCamera();
     } else {
@@ -181,7 +197,7 @@ watch(
 
           <!-- Error Code Banner -->
           <div
-            v-if="cameraErrorCode || captureErrorCode"
+            v-if="activeErrorCode"
             class="p-4 rounded-2xl bg-rose-50 border border-rose-200 flex items-start gap-3"
           >
             <AlertTriangle class="w-5 h-5 text-rose-600 shrink-0 mt-0.5" />
@@ -189,10 +205,10 @@ watch(
               <p class="font-bold">
                 {{ t('l_error_code_label') }}:
                 <span class="px-2 py-0.5 rounded bg-rose-200/70 font-mono text-rose-900">
-                  {{ cameraErrorCode || captureErrorCode }}
+                  {{ activeErrorCode }}
                 </span>
               </p>
-              <p>{{ getErrorMessageByCode(cameraErrorCode || captureErrorCode) }}</p>
+              <p>{{ getErrorMessageByCode(activeErrorCode) }}</p>
             </div>
           </div>
 
@@ -218,27 +234,14 @@ watch(
                   class="w-full h-full object-cover -scale-x-100"
                 />
 
-                <!-- Oval Face Alignment & Auto-Lock Progress -->
-                <div
+                <!-- Face Alignment & Anti-Spoofing Overlay -->
+                <FaceLivenessOverlay
                   v-if="isCameraConnected && !capturedImage"
-                  class="absolute inset-0 pointer-events-none flex flex-col items-center justify-center"
-                >
-                  <div
-                    class="w-40 h-52 rounded-full border-2 border-dashed border-emerald-400/90 shadow-[0_0_25px_rgba(16,185,129,0.35)]"
-                  />
-                  <div class="mt-2.5 w-48 bg-slate-900/80 px-3 py-1.5 rounded-xl border border-slate-700 space-y-1">
-                    <div class="flex justify-between text-[11px] font-medium text-emerald-300">
-                      <span>{{ t('l_face_locking_progress') }}</span>
-                      <span class="font-mono">{{ scanProgress }}%</span>
-                    </div>
-                    <div class="w-full h-1.5 bg-slate-700 rounded-full overflow-hidden">
-                      <div
-                        class="h-full bg-emerald-400 transition-all duration-200"
-                        :style="{ width: `${scanProgress}%` }"
-                      />
-                    </div>
-                  </div>
-                </div>
+                  :scan-state="scanState"
+                  :scan-progress="scanProgress"
+                  :is-verifying="saving"
+                  compact
+                />
 
                 <div
                   v-if="!isCameraConnected && !capturedImage"

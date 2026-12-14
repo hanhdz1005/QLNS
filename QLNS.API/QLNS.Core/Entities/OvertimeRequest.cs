@@ -18,8 +18,8 @@ namespace QLNSCore.Entities
 
         public OvertimeType OtType { get; set; } = OvertimeType.Weekday;
 
-        [Column(TypeName = "decimal(3,2)")]
-        public decimal Multiplier { get; set; } = 1.50m;
+        [Column(TypeName = "decimal(5,2)")]
+        public decimal Multiplier { get; set; } = 1.00m;
 
         public OvertimeCompensationType CompensationType { get; set; } = OvertimeCompensationType.CompensatoryLeave;
 
@@ -40,9 +40,10 @@ namespace QLNSCore.Entities
 
     public enum OvertimeType
     {
-        Weekday = 1,  // Ngày thường (150%)
-        Weekend = 2,  // Ngày nghỉ hàng tuần (200%)
-        Holiday = 3   // Ngày Lễ / Tết (300%)
+        Weekday = 1,  // Mức mặc định 100% (1.0x)
+        Weekend = 2,  // Mức mặc định 150% (1.5x)
+        Holiday = 3,  // Mức mặc định 200% (2.0x)
+        Custom = 4    // Mức tùy chỉnh (%)
     }
 
     public enum OvertimeCompensationType

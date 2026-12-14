@@ -1,23 +1,27 @@
 <script setup lang="ts">
 import { ref, reactive, onMounted, computed, watch } from 'vue';
+import { useRouter } from 'vue-router';
 import { useAuthStore } from '@/stores/auth';
+import { useCompanySettingsStore } from '@/stores/companySettings';
 import { useToastStore } from '@/stores/toast';
 import { employeeApi } from '@/api/employee.api';
 import { departmentApi } from '@/api/department.api';
 import { positionApi } from '@/api/position.api';
 import { exportApi } from '@/api/export.api';
-import type { EmployeeDto, AddEmployeeDto, DepartmentDto, PositionDto } from '@/types';
+import type { EmployeeDto, AddEmployeeDto, DepartmentDto, PositionDto, ExcelImportResultDto } from '@/types';
 import { Gender, EmployeeStatus } from '@/types';
 import { usePagination } from '@/composables/usePagination';
 import EmployeeFilterBar from './employee/components/EmployeeFilterBar.vue';
 import EmployeeTable from './employee/components/EmployeeTable.vue';
 import EmployeeFormModal from './employee/components/EmployeeFormModal.vue';
-import EmployeeDetailModal from './employee/components/EmployeeDetailModal.vue';
+import BaseModal from '@/components/BaseModal.vue';
 import BasePagination from '@/components/BasePagination.vue';
 import ConfirmModal from '@/components/ConfirmModal.vue';
 import { useI18n } from '@/locales';
 
+const router = useRouter();
 const authStore = useAuthStore();
+const settingsStore = useCompanySettingsStore();
 const toastStore = useToastStore();
 const { t } = useI18n();
 
@@ -77,7 +81,7 @@ watch(search, () => {
 });
 
 onMounted(async () => {
-  await loadDepartmentsAndPositions();
+  await Promise.all([loadDepartmentsAndPositions(), settingsStore.fetchSettings()]);
   await fetchEmployees();
 });
 
@@ -111,11 +115,13 @@ const formData = reactive<AddEmployeeDto>({
   emergencyContactPhone: '',
   emergencyContactRelationship: '',
   managerId: undefined,
+  workShiftId: undefined,
 });
 
 const openAddModal = () => {
   isEditing.value = false;
   editingId.value = null;
+  const defaultShift = settingsStore.shifts.find((s) => s.isDefault) || settingsStore.shifts[0];
   Object.assign(formData, {
     fullName: '',
     dateOfBirth: '2000-01-01',
@@ -140,6 +146,7 @@ const openAddModal = () => {
     emergencyContactPhone: '',
     emergencyContactRelationship: '',
     managerId: undefined,
+    workShiftId: defaultShift?.id,
   });
   showFormModal.value = true;
 };
@@ -147,6 +154,7 @@ const openAddModal = () => {
 const openEditModal = (emp: EmployeeDto) => {
   isEditing.value = true;
   editingId.value = emp.id;
+  const defaultShift = settingsStore.shifts.find((s) => s.isDefault) || settingsStore.shifts[0];
   Object.assign(formData, {
     fullName: emp.fullName,
     dateOfBirth: emp.dateOfBirth?.split('T')[0] || '',
@@ -171,6 +179,7 @@ const openEditModal = (emp: EmployeeDto) => {
     emergencyContactPhone: emp.emergencyContactPhone || '',
     emergencyContactRelationship: emp.emergencyContactRelationship || '',
     managerId: emp.managerId || undefined,
+    workShiftId: emp.workShiftId || defaultShift?.id,
   });
   showFormModal.value = true;
 };
@@ -212,13 +221,9 @@ const handleSubmit = async () => {
   }
 };
 
-// Modal: Detail & Delete
-const showDetailModal = ref(false);
-const detailEmployee = ref<EmployeeDto | null>(null);
-
+// Navigate to Employee Detail Page
 const openDetail = (emp: EmployeeDto) => {
-  detailEmployee.value = emp;
-  showDetailModal.value = true;
+  router.push(`/employees/${emp.id}`);
 };
 
 const showDeleteModal = ref(false);
@@ -257,6 +262,45 @@ const exportCsv = async () => {
     toastStore.error(t('e_export_failed'));
   }
 };
+
+// Excel Template Download & Bulk Import
+const importingExcel = ref(false);
+const showImportResultModal = ref(false);
+const importResult = ref<ExcelImportResultDto | null>(null);
+
+const handleDownloadExcelTemplate = async () => {
+  try {
+    const blob = await employeeApi.downloadExcelTemplate();
+    exportApi.downloadBlob(blob, 'Mau_nhap_danh_sach_nhan_vien.xlsx');
+    toastStore.success(t('t_excel_template_downloaded'));
+  } catch {
+    toastStore.error(t('e_export_failed'));
+  }
+};
+
+const handleImportExcel = async (file: File) => {
+  importingExcel.value = true;
+  try {
+    const res = await employeeApi.importExcel(file);
+    if (res.isSuccess && res.data) {
+      importResult.value = res.data;
+      showImportResultModal.value = true;
+      if (res.data.importedCount > 0) {
+        toastStore.success(`${t('t_excel_import_success')} (${res.data.importedCount})`);
+        fetchEmployees();
+      }
+    } else {
+      toastStore.error(res.message || t('e_excel_invalid_format'));
+    }
+  } catch (err: unknown) {
+    const msg =
+      (err as { response?: { data?: { message?: string } } })?.response?.data?.message ||
+      t('e_excel_invalid_format');
+    toastStore.error(msg);
+  } finally {
+    importingExcel.value = false;
+  }
+};
 </script>
 
 <template>
@@ -266,9 +310,13 @@ const exportCsv = async () => {
       :departments="departments"
       v-model:search="search"
       v-model:selected-department="selectedDepartment"
-      :is-admin="authStore.isAdmin"
+      :is-admin="authStore.canManageHR"
+      :can-import-excel="authStore.canManageRolesAndPositions"
+      :importing-excel="importingExcel"
       @open-add="openAddModal"
       @export-csv="exportCsv"
+      @download-excel-template="handleDownloadExcelTemplate"
+      @import-excel="handleImportExcel"
     />
 
     <!-- Main Table Container -->
@@ -276,7 +324,7 @@ const exportCsv = async () => {
       <EmployeeTable
         :employees="filteredEmployees"
         :loading="loading"
-        :is-admin="authStore.isAdmin"
+        :is-admin="authStore.canManageHR"
         @view-detail="openDetail"
         @edit="openEditModal"
         @delete="confirmDelete"
@@ -295,19 +343,44 @@ const exportCsv = async () => {
     <EmployeeFormModal
       v-model="showFormModal"
       :is-editing="isEditing"
-      :editing-id="editingId"
       :form-data="formData"
       :departments="departments"
       :positions="positions"
-      :employees="employees"
+      :shifts="settingsStore.shifts"
       :loading="formLoading"
       @submit="handleSubmit"
     />
 
-    <EmployeeDetailModal
-      v-model="showDetailModal"
-      :employee="detailEmployee"
-    />
+    <BaseModal
+      v-model="showImportResultModal"
+      :title="t('l_excel_import_result_title')"
+      max-width="lg"
+    >
+      <div v-if="importResult" class="space-y-3 text-xs">
+        <div class="grid grid-cols-2 gap-3">
+          <div class="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800">
+            <span class="block text-[11px]">{{ t('l_excel_imported_count') }}</span>
+            <strong class="text-xl font-bold">{{ importResult.importedCount }}</strong>
+          </div>
+          <div class="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-800">
+            <span class="block text-[11px]">{{ t('l_excel_skipped_count') }}</span>
+            <strong class="text-xl font-bold">{{ importResult.skippedCount }}</strong>
+          </div>
+        </div>
+        <div v-if="importResult.errors.length > 0" class="max-h-48 overflow-y-auto p-3 rounded-xl bg-rose-50 border border-rose-200 space-y-1 text-rose-700">
+          <p v-for="(err, idx) in importResult.errors" :key="idx">• {{ err }}</p>
+        </div>
+      </div>
+      <template #footer>
+        <button
+          type="button"
+          @click="showImportResultModal = false"
+          class="px-4 py-2 bg-indigo-600 text-white rounded-xl text-xs font-semibold"
+        >
+          {{ t('b_close') }}
+        </button>
+      </template>
+    </BaseModal>
 
     <ConfirmModal
       v-model="showDeleteModal"

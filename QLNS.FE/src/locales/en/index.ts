@@ -6,7 +6,7 @@ import { status } from './status';
 import { toast } from './toast';
 import { errors } from './errors';
 import { face } from './face';
-import { lifecycle } from './lifecycle';
+import { overtime } from './overtime';
 import { settings } from './settings';
 
 export const en: LocaleSchema = {
@@ -17,6 +17,6 @@ export const en: LocaleSchema = {
   ...toast,
   ...errors,
   ...face,
-  ...lifecycle,
+  ...overtime,
   ...settings,
 };

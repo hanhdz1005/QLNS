@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { reactive, watch } from 'vue';
+import { reactive, ref, watch } from 'vue';
 import {
   OvertimeType,
   OvertimeCompensationType,
@@ -10,6 +10,7 @@ import { useI18n } from '@/locales';
 import { useCompanySettingsStore } from '@/stores/companySettings';
 import { formatDate, formatTime } from '@/utils/formatters';
 import BaseModal from '@/components/BaseModal.vue';
+import OvertimeRateSelector from './OvertimeRateSelector.vue';
 import { CheckCircle2, XCircle, ScanFace, Clock } from 'lucide-vue-next';
 
 const props = defineProps<{
@@ -31,6 +32,7 @@ const reviewForm = reactive<ReviewOvertimeRequestDto>({
   approvedHours: 2,
   compensationType: OvertimeCompensationType.CompensatoryLeave,
   otType: OvertimeType.Weekday,
+  multiplier: 1.0,
   approverNote: '',
 });
 
@@ -47,20 +49,35 @@ const normalizeCompType = (val?: OvertimeCompensationType | number | string) => 
 const normalizeOtType = (val?: OvertimeType | number | string) => {
   if (val === OvertimeType.Weekend || val === 2 || val === '2') return OvertimeType.Weekend;
   if (val === OvertimeType.Holiday || val === 3 || val === '3') return OvertimeType.Holiday;
+  if (val === OvertimeType.Custom || val === 4 || val === '4') return OvertimeType.Custom;
   return OvertimeType.Weekday;
 };
+
+const approvedHoursError = ref('');
 
 watch(
   () => props.request,
   (req) => {
+    approvedHoursError.value = '';
     if (!req) return;
     reviewForm.approvedHours = req.registeredHours;
     reviewForm.compensationType = normalizeCompType(req.compensationType);
     reviewForm.otType = normalizeOtType(req.otType);
+    reviewForm.multiplier = req.multiplier && req.multiplier > 0 ? req.multiplier : 1.0;
     reviewForm.approverNote = req.approverNote || '';
   },
   { immediate: true }
 );
+
+const handleApprove = () => {
+  const hrs = Number(reviewForm.approvedHours);
+  if (!Number.isFinite(hrs) || hrs < 0.5 || hrs > 16) {
+    approvedHoursError.value = t('e_val_ot_hours_range');
+    return;
+  }
+  approvedHoursError.value = '';
+  emit('approve', reviewForm);
+};
 </script>
 
 <template>
@@ -111,44 +128,41 @@ watch(
         </div>
       </div>
 
-      <!-- Adjust Approved Hours & Day Type -->
-      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-        <div>
-          <label class="block text-xs font-semibold text-slate-700 mb-1.5">
-            {{ t('l_ot_approved_hours_input') }}
-          </label>
-          <div class="relative">
-            <Clock class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-            <input
-              v-model.number="reviewForm.approvedHours"
-              type="number"
-              step="0.5"
-              min="0.5"
-              max="16"
-              class="w-full pl-9 pr-12 py-2 bg-slate-50 border border-slate-200 rounded-xl font-mono font-bold text-indigo-700"
-            />
-            <span class="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-slate-400">
-              {{ t('l_hours_unit') }}
-            </span>
-          </div>
+      <!-- Adjust Approved Hours -->
+      <div>
+        <label class="block text-xs font-semibold text-slate-700 mb-1.5">
+          {{ t('l_ot_approved_hours_input') }}
+        </label>
+        <div class="relative">
+          <Clock class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+          <input
+            v-model.number="reviewForm.approvedHours"
+            type="number"
+            step="0.5"
+            min="0.5"
+            max="16"
+            @input="approvedHoursError = ''"
+            :class="[
+              'w-full pl-9 pr-12 py-2 border rounded-xl font-mono font-bold text-indigo-700',
+              approvedHoursError ? 'bg-rose-50/40 border-rose-400 focus:border-rose-500' : 'bg-slate-50 border-slate-200',
+            ]"
+          />
+          <span class="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-slate-400">
+            {{ t('l_hours_unit') }}
+          </span>
         </div>
-
-        <div>
-          <label class="block text-xs font-semibold text-slate-700 mb-1.5">
-            {{ t('l_ot_type_label') }}
-          </label>
-          <select
-            v-model="reviewForm.otType"
-            class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-semibold text-slate-800"
-          >
-            <option :value="OvertimeType.Weekday">{{ t('l_ot_type_weekday') }}</option>
-            <option :value="OvertimeType.Weekend">{{ t('l_ot_type_weekend') }}</option>
-            <option :value="OvertimeType.Holiday">{{ t('l_ot_type_holiday') }}</option>
-          </select>
-        </div>
+        <p v-if="approvedHoursError" class="mt-1 text-[11px] font-medium text-rose-600">{{ approvedHoursError }}</p>
       </div>
 
-      <!-- Finalize Compensation / Recognition Mode -->
+      <!-- Adjust OT Rate (100% / 150% / 200% + Custom %) -->
+      <OvertimeRateSelector
+        :multiplier="reviewForm.multiplier ?? 1.0"
+        :ot-type="reviewForm.otType"
+        @update:multiplier="reviewForm.multiplier = $event"
+        @update:ot-type="reviewForm.otType = $event"
+      />
+
+      <!-- Finalize Compensation Mode -->
       <div>
         <label class="block text-xs font-semibold text-slate-700 mb-1.5">
           {{ t('l_ot_compensation_label') }}
@@ -198,7 +212,7 @@ watch(
         <button
           type="button"
           :disabled="loading"
-          @click="emit('approve', reviewForm)"
+          @click="handleApprove"
           class="inline-flex items-center gap-1.5 px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-semibold shadow-xs transition-colors disabled:opacity-50"
         >
           <CheckCircle2 class="w-4 h-4" />

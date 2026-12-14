@@ -1,9 +1,10 @@
 <script setup lang="ts">
+import { ref, watch } from 'vue';
 import { useI18n } from '@/locales';
 import type { AssignClaimDto } from '@/types';
 import BaseModal from '@/components/BaseModal.vue';
 
-defineProps<{
+const props = defineProps<{
   modelValue: boolean;
   form: AssignClaimDto;
   loading: boolean;
@@ -15,6 +16,23 @@ const emit = defineEmits<{
 }>();
 
 const { t } = useI18n();
+const claimError = ref('');
+
+watch(
+  () => props.modelValue,
+  (open) => {
+    if (open) claimError.value = '';
+  }
+);
+
+const handleSubmit = () => {
+  if (!props.form.claimValue || !props.form.claimValue.trim()) {
+    claimError.value = t('e_val_claim_required');
+    return;
+  }
+  claimError.value = '';
+  emit('submit');
+};
 </script>
 
 <template>
@@ -31,13 +49,21 @@ const { t } = useI18n();
       </div>
       <div>
         <label class="block font-semibold text-slate-700 mb-1">{{ t('l_claim_value') }} *</label>
-        <select v-model="form.claimValue" class="w-full py-2 px-3 bg-slate-50 border border-slate-200 rounded-xl">
+        <select
+          v-model="form.claimValue"
+          @change="claimError = ''"
+          :class="[
+            'w-full py-2 px-3 border rounded-xl',
+            claimError ? 'bg-rose-50/40 border-rose-400 focus:border-rose-500' : 'bg-slate-50 border-slate-200',
+          ]"
+        >
           <option value="FULL.ACCESS">{{ t('l_claim_full_access') }}</option>
           <option value="ASSET.VIEW">{{ t('l_claim_asset_view') }}</option>
           <option value="ASSET.CREATE">{{ t('l_claim_asset_create') }}</option>
           <option value="ASSET.EDIT">{{ t('l_claim_asset_edit') }}</option>
           <option value="ASSET.DELETE">{{ t('l_claim_asset_delete') }}</option>
         </select>
+        <p v-if="claimError" class="mt-1 text-[11px] font-medium text-rose-600">{{ claimError }}</p>
       </div>
     </div>
     <template #footer>
@@ -51,7 +77,7 @@ const { t } = useI18n();
       <button
         type="button"
         :disabled="loading"
-        @click="emit('submit')"
+        @click="handleSubmit"
         class="px-5 py-2 bg-amber-600 hover:bg-amber-700 text-white rounded-xl font-semibold text-xs disabled:opacity-50"
       >
         <span v-if="loading">{{ t('b_saving') }}</span>

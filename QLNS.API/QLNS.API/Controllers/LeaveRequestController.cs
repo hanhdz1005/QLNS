@@ -23,7 +23,7 @@ namespace QLNS.API.Controllers
             _service = service;
         }
 
-        [Authorize(Roles = RoleConstants.AdminOrAccountant)]
+        [Authorize(Roles = RoleConstants.AdminOrHR)]
         [HttpGet]
         public async Task<ActionResult> GetAll()
         {
@@ -43,12 +43,23 @@ namespace QLNS.API.Controllers
             [FromQuery] string? search = null,
             [FromQuery] bool myOnly = false)
         {
-            var isEmployeeOnly = User.IsInRole(RoleConstants.Employee)
-                && !User.IsInRole(RoleConstants.Admin)
-                && !User.IsInRole(RoleConstants.Accountant);
+            var isAdminOrHr = User.IsInRole(RoleConstants.Admin) || User.IsInRole(RoleConstants.HR);
+            var isDeptManager = User.IsInRole(RoleConstants.DepartmentManager);
 
-            var filterIdentifier = (myOnly || isEmployeeOnly) ? User.GetUserIdentifier() : null;
-            var data = await _service.GetFilterAsync(pageIndex, pageSize, search, filterIdentifier);
+            string? filterIdentifier = null;
+            bool departmentScopeOnly = false;
+
+            if (myOnly || (!isAdminOrHr && !isDeptManager))
+            {
+                filterIdentifier = User.GetUserIdentifier();
+            }
+            else if (!isAdminOrHr && isDeptManager)
+            {
+                filterIdentifier = User.GetUserIdentifier();
+                departmentScopeOnly = true;
+            }
+
+            var data = await _service.GetFilterAsync(pageIndex, pageSize, search, filterIdentifier, departmentScopeOnly);
             return Ok(Result<PagedResult<LeaveRequestDto>>.Success(data));
         }
 
@@ -91,7 +102,7 @@ namespace QLNS.API.Controllers
             }
         }
 
-        [Authorize(Roles = RoleConstants.Admin)]
+        [Authorize(Roles = RoleConstants.AdminOrHR)]
         [HttpPut("{id}")]
         public async Task<ActionResult> Update(Guid id, AddLeaveRequestDto dto)
         {
@@ -106,7 +117,7 @@ namespace QLNS.API.Controllers
             }
         }
 
-        [Authorize(Roles = RoleConstants.Admin)]
+        [Authorize(Roles = RoleConstants.AdminOrHR)]
         [HttpDelete("{id}")]
         public async Task<ActionResult> Delete(Guid id)
         {

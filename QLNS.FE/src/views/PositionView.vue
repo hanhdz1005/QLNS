@@ -9,7 +9,7 @@ import { formatCurrency } from '@/utils/formatters';
 import BaseModal from '@/components/BaseModal.vue';
 import BasePagination from '@/components/BasePagination.vue';
 import ConfirmModal from '@/components/ConfirmModal.vue';
-import { Briefcase, Search, Plus, Edit, Trash2 } from 'lucide-vue-next';
+import { Briefcase, Search, Plus, Edit, Trash2, Lock } from 'lucide-vue-next';
 
 const authStore = useAuthStore();
 const toastStore = useToastStore();
@@ -63,6 +63,8 @@ const formData = reactive<AddPositionDto>({
   baseSalary: 10000000,
   description: '',
 });
+const formErrors = reactive<Record<string, string>>({});
+const clearFormErrors = () => Object.keys(formErrors).forEach((k) => delete formErrors[k]);
 
 const openAddModal = () => {
   isEditing.value = false;
@@ -70,6 +72,7 @@ const openAddModal = () => {
   formData.positionName = '';
   formData.baseSalary = 10000000;
   formData.description = '';
+  clearFormErrors();
   showModal.value = true;
 };
 
@@ -79,14 +82,19 @@ const openEditModal = (p: PositionDto) => {
   formData.positionName = p.positionName;
   formData.baseSalary = p.baseSalary;
   formData.description = p.description || '';
+  clearFormErrors();
   showModal.value = true;
 };
 
 const handleSubmit = async () => {
+  clearFormErrors();
   if (!formData.positionName.trim()) {
-    toastStore.warning(t('e_enter_position_name'));
-    return;
+    formErrors.positionName = t('e_enter_position_name');
   }
+  if (!formData.baseSalary || formData.baseSalary <= 0) {
+    formErrors.baseSalary = t('e_val_salary_positive');
+  }
+  if (Object.keys(formErrors).length > 0) return;
 
   formLoading.value = true;
   try {
@@ -157,7 +165,7 @@ const handleDelete = async () => {
       </div>
 
       <button
-        v-if="authStore.isAdmin"
+        v-if="authStore.canManageRolesAndPositions"
         @click="openAddModal"
         class="inline-flex items-center gap-2 px-3.5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs sm:text-sm font-semibold shadow-md shadow-indigo-600/20 transition-colors"
       >
@@ -210,7 +218,16 @@ const handleDelete = async () => {
               class="hover:bg-slate-50/60 transition-colors"
             >
               <td class="py-3 px-4 font-semibold text-slate-800 text-xs sm:text-sm">
-                {{ p.positionName }}
+                <div class="inline-flex items-center gap-2">
+                  <span>{{ p.positionName }}</span>
+                  <span
+                    v-if="p.isSystemDefault"
+                    class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-rose-50 text-rose-700 border border-rose-200 text-[10px] font-semibold"
+                  >
+                    <Lock class="w-2.5 h-2.5" />
+                    {{ t('l_mandatory_role_locked') }}
+                  </span>
+                </div>
               </td>
 
               <td class="py-3 px-4 font-bold text-emerald-600 font-mono">
@@ -222,7 +239,7 @@ const handleDelete = async () => {
               </td>
 
               <td class="py-3 px-4 text-right">
-                <div v-if="authStore.isAdmin" class="inline-flex items-center gap-1">
+                <div v-if="authStore.canManageRolesAndPositions && !p.isSystemDefault" class="inline-flex items-center gap-1">
                   <button
                     @click="openEditModal(p)"
                     :title="t('b_edit')"
@@ -239,6 +256,10 @@ const handleDelete = async () => {
                     <Trash2 class="w-4 h-4" />
                   </button>
                 </div>
+                <span v-else-if="p.isSystemDefault" class="inline-flex items-center gap-1 text-[11px] text-slate-400">
+                  <Lock class="w-3.5 h-3.5" />
+                  {{ t('s_system_required') }}
+                </span>
               </td>
             </tr>
           </tbody>
@@ -260,28 +281,36 @@ const handleDelete = async () => {
       :title="isEditing ? t('l_edit_position_modal_title') : t('l_add_position_modal_title')"
       max-width="md"
     >
-      <form @submit.prevent="handleSubmit" class="space-y-4 text-xs">
+      <form novalidate @submit.prevent="handleSubmit" class="space-y-4 text-xs">
         <div>
-          <label class="block font-semibold text-slate-700 mb-1">{{ t('l_position') }} *</label>
+          <label class="block font-semibold text-slate-700 mb-1">{{ t('l_position') }} <span class="text-rose-500">*</span></label>
           <input
             v-model="formData.positionName"
             type="text"
-            required
             :placeholder="t('l_position_name_placeholder')"
-            class="w-full py-2 px-3 bg-slate-50 border border-slate-200 rounded-xl focus:border-indigo-500 focus:bg-white"
+            @input="delete formErrors.positionName"
+            :class="[
+              'w-full py-2 px-3 rounded-xl border focus:bg-white focus:outline-hidden',
+              formErrors.positionName ? 'bg-rose-50/50 border-rose-400 focus:border-rose-500' : 'bg-slate-50 border-slate-200 focus:border-indigo-500',
+            ]"
           />
+          <p v-if="formErrors.positionName" class="text-[11px] font-medium text-rose-600 mt-1">{{ formErrors.positionName }}</p>
         </div>
 
         <div>
-          <label class="block font-semibold text-slate-700 mb-1">{{ t('l_position_standard_salary_vnd') }} *</label>
+          <label class="block font-semibold text-slate-700 mb-1">{{ t('l_position_standard_salary_vnd') }} <span class="text-rose-500">*</span></label>
           <input
             v-model.number="formData.baseSalary"
             type="number"
             min="0"
             step="500000"
-            required
-            class="w-full py-2 px-3 bg-slate-50 border border-slate-200 rounded-xl focus:border-indigo-500 focus:bg-white"
+            @input="delete formErrors.baseSalary"
+            :class="[
+              'w-full py-2 px-3 rounded-xl border focus:bg-white focus:outline-hidden',
+              formErrors.baseSalary ? 'bg-rose-50/50 border-rose-400 focus:border-rose-500' : 'bg-slate-50 border-slate-200 focus:border-indigo-500',
+            ]"
           />
+          <p v-if="formErrors.baseSalary" class="text-[11px] font-medium text-rose-600 mt-1">{{ formErrors.baseSalary }}</p>
           <div class="text-[11px] text-slate-400 mt-1">
             {{ t('l_display_preview') }}: {{ formatCurrency(formData.baseSalary) }}
           </div>

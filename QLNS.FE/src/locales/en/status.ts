@@ -37,7 +37,7 @@ export const status = {
   s_cancelled: 'Cancelled',
 
   // Leave Types
-  s_annual_leave: 'Annual Leave',
+  s_annual_leave: 'Paid Leave',
   s_sick_leave: 'Sick Leave',
   s_special_leave: 'Special Leave',
   s_maternity_leave: 'Maternity Leave',
@@ -46,23 +46,19 @@ export const status = {
   s_penalty: 'Disciplinary Penalty',
   s_unknown: 'Unknown',
 
-  // 6-Tier Enterprise Roles
+  // 3-Branch Role System
+  s_branch_admin: 'Admin',
+  s_branch_hr: 'HR',
+  s_branch_department_manager: 'Department Manager',
+  s_branch_employee: 'Employee',
+  s_system_required: 'Required (System)',
+  s_custom_role: 'Custom',
   s_role_admin: 'System Administrator (Admin)',
-  s_role_hr_manager: 'HR Manager',
-  s_role_hr_staff: 'HR Specialist (HR Staff)',
-  s_role_accountant: 'Payroll Accountant',
+  s_role_hr: 'HR',
   s_role_department_manager: 'Department Manager',
   s_role_employee: 'Employee',
 
-  l_hr_manager_access_badge: 'HR Management & Approvals',
-  l_hr_staff_access_badge: 'HR Records & Contracts',
-  l_accountant_access_badge: 'Payroll & Finance',
-  l_dept_manager_access_badge: 'OT/Leave Approvals & Team',
-  l_employee_access_badge: 'Self-Service',
-
-  // Lifecycle Stages
-  s_stage_internship: 'Internship',
-  s_stage_probation: 'Probation',
-  s_stage_official: 'Official Staff',
-  s_stage_resigned: 'Resigned',
+  l_hr_access_badge: 'HR Management, Departments, Approvals & Custom Roles/Positions',
+  l_dept_manager_access_badge: 'OT/Leave Approvals & Team Management',
+  l_employee_access_badge: 'Employee (Self-Service)',
 };

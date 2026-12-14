@@ -48,7 +48,7 @@ const paginatedItems = computed(() => {
 
 const fetchSummary = async () => {
   try {
-    const isCompanyScope = activeOtTab.value !== 'my' && authStore.canApproveRequests;
+    const isCompanyScope = activeOtTab.value !== 'my' && authStore.canManageHR;
     const now = new Date();
     const res = await overtimeApi.getMonthlySummary(now.getMonth() + 1, now.getFullYear(), isCompanyScope);
     if (res.isSuccess && res.data) summary.value = res.data;
@@ -63,7 +63,7 @@ const fetchOtData = async () => {
     if (activeOtTab.value === 'my') {
       const res = await overtimeApi.getMyRequests();
       if (res.isSuccess && res.data) myOtList.value = res.data.items || [];
-    } else if (activeOtTab.value === 'pending' && authStore.canApproveRequests) {
+    } else if (activeOtTab.value === 'pending' && authStore.canManageHR) {
       const res = await overtimeApi.getPendingApprovals();
       if (res.isSuccess && res.data) pendingOtList.value = res.data.items || [];
     } else if (activeOtTab.value === 'all') {
@@ -80,7 +80,7 @@ const fetchOtData = async () => {
 };
 
 const refreshPendingCount = async () => {
-  if (!authStore.canApproveRequests) return;
+  if (!authStore.canManageHR) return;
   try {
     const res = await overtimeApi.getPendingApprovals();
     if (res.isSuccess && res.data) pendingOtList.value = res.data.items || [];
@@ -97,6 +97,7 @@ const otForm = reactive<CreateOvertimeRequestDto>({
   endTime: '19:30',
   registeredHours: 2,
   otType: OvertimeType.Weekday,
+  multiplier: settingsStore.settings.weekdayMultiplier || 1.0,
   compensationType: settingsStore.settings.defaultOtMode,
   reason: '',
 });
@@ -110,6 +111,9 @@ const openRegisterModal = () => {
   otForm.endTime = '19:30';
   otForm.registeredHours = 2;
   otForm.otType = isWeekend ? OvertimeType.Weekend : OvertimeType.Weekday;
+  otForm.multiplier = isWeekend
+    ? settingsStore.settings.weekendMultiplier || 1.5
+    : settingsStore.settings.weekdayMultiplier || 1.0;
   otForm.compensationType = settingsStore.settings.defaultOtMode;
   otForm.reason = '';
   showOtModal.value = true;
@@ -122,6 +126,10 @@ const handleCreateOt = async () => {
   }
   if (!otForm.registeredHours || otForm.registeredHours < 0.5 || otForm.registeredHours > 16) {
     toastStore.warning(t('e_ot_invalid_hours'));
+    return;
+  }
+  if (!otForm.multiplier || otForm.multiplier < 0.5 || otForm.multiplier > 5.0) {
+    toastStore.warning(t('e_ot_invalid_rate'));
     return;
   }
   createLoading.value = true;
@@ -255,7 +263,7 @@ onMounted(() => {
           </button>
 
           <button
-            v-if="authStore.canApproveRequests"
+            v-if="authStore.canManageHR"
             @click="activeOtTab = 'pending'"
             :class="['px-3 py-1.5 rounded-lg transition-all flex items-center gap-1.5', activeOtTab === 'pending' ? 'bg-white text-indigo-700 shadow-2xs' : 'text-slate-600 hover:text-slate-900']"
           >
@@ -263,7 +271,7 @@ onMounted(() => {
           </button>
 
           <button
-            v-if="authStore.canManageHR || authStore.canManagePayroll || authStore.canApproveRequests"
+            v-if="authStore.canManageHR"
             @click="activeOtTab = 'all'"
             :class="['px-3 py-1.5 rounded-lg transition-all flex items-center gap-1.5', activeOtTab === 'all' ? 'bg-white text-indigo-700 shadow-2xs' : 'text-slate-600 hover:text-slate-900']"
           >
@@ -320,7 +328,7 @@ onMounted(() => {
                 <div class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-50 text-amber-700 border border-amber-200 font-mono font-bold text-xs">
                   <Flame class="w-3.5 h-3.5 text-amber-500" />
                   +{{ item.registeredHours }}h
-                  <span class="text-[10px] opacity-80">({{ item.multiplier || 1.5 }}x)</span>
+                  <span class="text-[10px] opacity-80">({{ Math.round((item.multiplier || 1) * 100) }}%)</span>
                 </div>
               </td>
               <td class="py-3 px-4">
@@ -351,7 +359,7 @@ onMounted(() => {
               <td class="py-3 px-4 text-right">
                 <div class="inline-flex items-center gap-1.5">
                   <button
-                    v-if="authStore.canApproveRequests && (activeOtTab === 'pending' || isPendingStatus(item.status))"
+                    v-if="authStore.canManageHR && (activeOtTab === 'pending' || isPendingStatus(item.status))"
                     @click="openReviewModal(item)"
                     class="inline-flex items-center gap-1 px-2.5 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-semibold transition-colors"
                   >

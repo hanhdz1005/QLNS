@@ -44,6 +44,11 @@ namespace QLNS.Core.Dto
 
         public Guid? ManagerId { get; set; }
         public string? ManagerName { get; set; }
+
+        public Guid? WorkShiftId { get; set; }
+        public string? WorkShiftName { get; set; }
+        public TimeSpan? WorkShiftStart { get; set; }
+        public TimeSpan? WorkShiftEnd { get; set; }
     }
 
     public class AddEmployeeDto
@@ -70,7 +75,7 @@ namespace QLNS.Core.Dto
         public string Email { get; set; }
 
         [StringLength(200, ErrorMessage = "Address cannot exceed 200 characters")]
-        public string Address { get; set; }
+        public string? Address { get; set; } = string.Empty;
 
         [Required(ErrorMessage = "DepartmentId is required")]
         public Guid DepartmentId { get; set; }
@@ -100,5 +105,6 @@ namespace QLNS.Core.Dto
         public string? EmergencyContactRelationship { get; set; }
 
         public Guid? ManagerId { get; set; }
+        public Guid? WorkShiftId { get; set; }
     }
 }

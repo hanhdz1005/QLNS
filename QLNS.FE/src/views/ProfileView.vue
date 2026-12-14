@@ -1,29 +1,31 @@
 <script setup lang="ts">
 import { ref, onMounted } from 'vue';
-import { useAuthStore } from '@/stores/auth';
 import { useToastStore } from '@/stores/toast';
 import { useI18n } from '@/locales';
 import { employeeApi } from '@/api/employee.api';
 import { leaveApi } from '@/api/leave.api';
 import { fileApi } from '@/api/file.api';
 import type { EmployeeDto, LeaveBalanceDto } from '@/types';
-import { formatDate, getGenderLabel } from '@/utils/formatters';
+import { formatDate, formatTime, getGenderLabel } from '@/utils/formatters';
 import StatusBadge from '@/components/StatusBadge.vue';
+import SensitiveValue from '@/components/SensitiveValue.vue';
 import {
   User,
   Mail,
   Building2,
   Briefcase,
   Calendar,
+  Clock,
   CreditCard,
   HeartHandshake,
   ShieldCheck,
   Upload,
   CalendarCheck2,
   DollarSign,
+  Eye,
+  EyeOff,
 } from 'lucide-vue-next';
 
-const authStore = useAuthStore();
 const toastStore = useToastStore();
 const { t } = useI18n();
 
@@ -32,6 +34,7 @@ const profile = ref<EmployeeDto | null>(null);
 const leaveBalance = ref<LeaveBalanceDto | null>(null);
 const avatarUrl = ref<string | null>(null);
 const uploadingAvatar = ref(false);
+const revealAll = ref(false);
 
 const loadProfile = async () => {
   loading.value = true;
@@ -93,6 +96,17 @@ onMounted(() => {
           {{ t('l_profile_page_subtitle') }}
         </p>
       </div>
+
+      <button
+        v-if="profile"
+        type="button"
+        @click="revealAll = !revealAll"
+        class="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold shadow-2xs transition-colors"
+      >
+        <EyeOff v-if="revealAll" class="w-4 h-4 text-indigo-600" />
+        <Eye v-else class="w-4 h-4 text-indigo-600" />
+        {{ revealAll ? t('b_hide_all_sensitive') : t('b_show_all_sensitive') }}
+      </button>
     </div>
 
     <div v-if="loading" class="flex items-center justify-center p-12 text-slate-400 text-xs sm:text-sm bg-white rounded-2xl border border-slate-200/80 shadow-xs">
@@ -129,6 +143,14 @@ onMounted(() => {
             <span class="flex items-center gap-1.5"><Building2 class="w-4 h-4 text-slate-400" /> {{ profile.departmentName }}</span>
             <span>•</span>
             <span class="flex items-center gap-1.5"><Briefcase class="w-4 h-4 text-slate-400" /> {{ profile.positionName }}</span>
+            <span v-if="profile.workShiftName">•</span>
+            <span v-if="profile.workShiftName" class="flex items-center gap-1.5">
+              <Clock class="w-4 h-4 text-indigo-500" />
+              {{ profile.workShiftName }}
+              <span v-if="profile.workShiftStart && profile.workShiftEnd" class="font-mono text-xs text-slate-400">
+                ({{ formatTime(profile.workShiftStart) }} - {{ formatTime(profile.workShiftEnd) }})
+              </span>
+            </span>
             <span>•</span>
             <span class="flex items-center gap-1.5"><Calendar class="w-4 h-4 text-slate-400" /> {{ t('l_join_date_prefix') }}: {{ formatDate(profile.joinDate) }}</span>
           </div>
@@ -181,11 +203,11 @@ onMounted(() => {
             {{ t('l_contact_info_section') }}
           </h3>
           <div class="space-y-2">
-            <div class="flex justify-between items-center"><span class="text-slate-400">{{ t('l_email') }}:</span> <span class="font-medium text-slate-800 truncate max-w-[140px]">{{ profile.email }}</span></div>
-            <div class="flex justify-between items-center"><span class="text-slate-400">{{ t('l_phone_number') }}:</span> <span class="font-medium text-slate-800">{{ profile.phoneNumber }}</span></div>
-            <div class="flex justify-between items-center"><span class="text-slate-400">{{ t('l_gender') }}:</span> <span class="font-medium text-slate-800">{{ getGenderLabel(profile.gender) }}</span></div>
-            <div class="flex justify-between items-center"><span class="text-slate-400">{{ t('l_date_of_birth') }}:</span> <span class="font-medium text-slate-800">{{ formatDate(profile.dateOfBirth) }}</span></div>
-            <div class="flex justify-between items-center"><span class="text-slate-400">{{ t('l_address') }}:</span> <span class="font-medium text-slate-800 text-right truncate max-w-[130px]">{{ profile.address || '—' }}</span></div>
+            <div class="flex justify-between items-center gap-2"><span class="text-slate-400">{{ t('l_email') }}:</span> <SensitiveValue :value="profile.email" :force-reveal="revealAll" /></div>
+            <div class="flex justify-between items-center gap-2"><span class="text-slate-400">{{ t('l_phone_number') }}:</span> <SensitiveValue :value="profile.phoneNumber" :force-reveal="revealAll" mono /></div>
+            <div class="flex justify-between items-center gap-2"><span class="text-slate-400">{{ t('l_gender') }}:</span> <span class="font-medium text-slate-800">{{ getGenderLabel(profile.gender) }}</span></div>
+            <div class="flex justify-between items-center gap-2"><span class="text-slate-400">{{ t('l_date_of_birth') }}:</span> <SensitiveValue :value="formatDate(profile.dateOfBirth)" :force-reveal="revealAll" /></div>
+            <div class="flex justify-between items-center gap-2"><span class="text-slate-400">{{ t('l_address') }}:</span> <SensitiveValue :value="profile.address" :force-reveal="revealAll" /></div>
           </div>
         </div>
 
@@ -196,12 +218,12 @@ onMounted(() => {
             {{ t('l_legal_identity_section') }}
           </h3>
           <div class="space-y-2">
-            <div class="flex justify-between items-center"><span class="text-slate-400">{{ t('l_citizen_id') }}:</span> <span class="font-medium text-slate-800">{{ profile.citizenId || '—' }}</span></div>
-            <div class="flex justify-between items-center"><span class="text-slate-400">{{ t('l_citizen_id_issue_date') }}:</span> <span class="font-medium text-slate-800">{{ formatDate(profile.citizenIdIssueDate) }}</span></div>
-            <div class="flex justify-between items-center"><span class="text-slate-400">{{ t('l_citizen_id_issue_place') }}:</span> <span class="font-medium text-slate-800 truncate max-w-[120px]">{{ profile.citizenIdIssuePlace || '—' }}</span></div>
-            <div class="flex justify-between items-center"><span class="text-slate-400">{{ t('l_tax_code') }}:</span> <span class="font-medium text-slate-800">{{ profile.taxCode || '—' }}</span></div>
-            <div class="flex justify-between items-center"><span class="text-slate-400">{{ t('l_social_insurance_number') }}:</span> <span class="font-medium text-slate-800">{{ profile.socialInsuranceNumber || '—' }}</span></div>
-            <div class="flex justify-between items-center"><span class="text-slate-400">{{ t('l_dependents_count') }}:</span> <span class="font-medium text-slate-800">{{ profile.dependentsCount }} {{ t('l_people_count_unit') }}</span></div>
+            <div class="flex justify-between items-center gap-2"><span class="text-slate-400">{{ t('l_citizen_id') }}:</span> <SensitiveValue :value="profile.citizenId" :force-reveal="revealAll" mono /></div>
+            <div class="flex justify-between items-center gap-2"><span class="text-slate-400">{{ t('l_citizen_id_issue_date') }}:</span> <SensitiveValue :value="profile.citizenIdIssueDate ? formatDate(profile.citizenIdIssueDate) : null" :force-reveal="revealAll" /></div>
+            <div class="flex justify-between items-center gap-2"><span class="text-slate-400">{{ t('l_citizen_id_issue_place') }}:</span> <SensitiveValue :value="profile.citizenIdIssuePlace" :force-reveal="revealAll" /></div>
+            <div class="flex justify-between items-center gap-2"><span class="text-slate-400">{{ t('l_tax_code') }}:</span> <SensitiveValue :value="profile.taxCode" :force-reveal="revealAll" mono /></div>
+            <div class="flex justify-between items-center gap-2"><span class="text-slate-400">{{ t('l_social_insurance_number') }}:</span> <SensitiveValue :value="profile.socialInsuranceNumber" :force-reveal="revealAll" mono /></div>
+            <div class="flex justify-between items-center gap-2"><span class="text-slate-400">{{ t('l_dependents_count') }}:</span> <span class="font-medium text-slate-800">{{ profile.dependentsCount }} {{ t('l_people_count_unit') }}</span></div>
           </div>
         </div>
 
@@ -212,9 +234,9 @@ onMounted(() => {
             {{ t('l_bank_account_section') }}
           </h3>
           <div class="space-y-2">
-            <div class="flex justify-between items-center"><span class="text-slate-400">{{ t('l_bank_account_number') }}:</span> <span class="font-mono font-bold text-slate-800">{{ profile.bankAccountNumber || '—' }}</span></div>
-            <div class="flex justify-between items-center"><span class="text-slate-400">{{ t('l_bank_name') }}:</span> <span class="font-medium text-slate-800 truncate max-w-[130px]">{{ profile.bankName || '—' }}</span></div>
-            <div class="flex justify-between items-center"><span class="text-slate-400">{{ t('l_bank_branch') }}:</span> <span class="font-medium text-slate-800 truncate max-w-[130px]">{{ profile.bankBranch || '—' }}</span></div>
+            <div class="flex justify-between items-center gap-2"><span class="text-slate-400">{{ t('l_bank_account_number') }}:</span> <SensitiveValue :value="profile.bankAccountNumber" :force-reveal="revealAll" mono /></div>
+            <div class="flex justify-between items-center gap-2"><span class="text-slate-400">{{ t('l_bank_name') }}:</span> <SensitiveValue :value="profile.bankName" :force-reveal="revealAll" /></div>
+            <div class="flex justify-between items-center gap-2"><span class="text-slate-400">{{ t('l_bank_branch') }}:</span> <SensitiveValue :value="profile.bankBranch" :force-reveal="revealAll" /></div>
           </div>
         </div>
 
@@ -225,9 +247,9 @@ onMounted(() => {
             {{ t('l_emergency_contact_section') }}
           </h3>
           <div class="space-y-2">
-            <div class="flex justify-between items-center"><span class="text-slate-400">{{ t('l_full_name') }}:</span> <span class="font-medium text-slate-800">{{ profile.emergencyContactName || '—' }}</span></div>
-            <div class="flex justify-between items-center"><span class="text-slate-400">{{ t('l_phone_number') }}:</span> <span class="font-medium text-slate-800">{{ profile.emergencyContactPhone || '—' }}</span></div>
-            <div class="flex justify-between items-center"><span class="text-slate-400">{{ t('l_emergency_contact_relationship') }}:</span> <span class="font-medium text-slate-800">{{ profile.emergencyContactRelationship || '—' }}</span></div>
+            <div class="flex justify-between items-center gap-2"><span class="text-slate-400">{{ t('l_full_name') }}:</span> <SensitiveValue :value="profile.emergencyContactName" :force-reveal="revealAll" /></div>
+            <div class="flex justify-between items-center gap-2"><span class="text-slate-400">{{ t('l_phone_number') }}:</span> <SensitiveValue :value="profile.emergencyContactPhone" :force-reveal="revealAll" mono /></div>
+            <div class="flex justify-between items-center gap-2"><span class="text-slate-400">{{ t('l_emergency_contact_relationship') }}:</span> <SensitiveValue :value="profile.emergencyContactRelationship" :force-reveal="revealAll" /></div>
           </div>
         </div>
       </div>

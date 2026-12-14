@@ -43,7 +43,7 @@ const { t } = useI18n();
       </router-link>
 
       <router-link
-        v-if="authStore.isAdmin"
+        v-if="authStore.canManageHR"
         to="/employees"
         class="inline-flex items-center gap-2 px-3.5 py-2 sm:px-4 sm:py-2.5 bg-indigo-800/80 hover:bg-indigo-800 text-white font-semibold text-xs sm:text-sm rounded-xl border border-indigo-400/30 transition-all"
       >
